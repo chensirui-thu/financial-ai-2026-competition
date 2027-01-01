@@ -1,0 +1,314 @@
+# ============================================================================
+# L1/params/pv.yaml — 光伏产业链参数（L1 知识层 · 参数子层）
+# ============================================================================
+# 铁律（《架构详解与提升版.md》§3.3.2，缺陷③的解法，违者打回）：
+#   1. 要么有证据，要么是 null——禁止任何占位数。
+#      本文件当前全量 status: uncalibrated + value: null，
+#      这不是"没数据"，而是纪律性拒绝：S5 调用未校准参数时
+#      chain_query 直接拒绝计算并报错（而非静默用猜测值）；
+#   2. 每个参数五件套缺一不可：
+#      value（数值或 null）/ status（校准状态）/ evidence_ids（证据）/
+#      as_of（数据时点）/ caliber（口径声明）；
+#   3. method 字段说明"这个值该怎么校准"——S2 检查参数完备性时，
+#      按 method 指引生成 EvidenceRequest（ER 单）；
+#   4. status 值域与 L0 ParamStatus 枚举严格对齐：
+#      calibrated（已校准）/ prior_uncalibrated（先验值·未校准）/
+#      uncalibrated（未校准）；
+#   5. edge 键的环节 id 必须存在于 L1/chains/pv.yaml（校验脚本查）；
+#   6. 系数属于哪条边/哪个环节，与拓扑分离——拓扑文件零系数，
+#      本文件零拓扑（只引用环节 id，不描述结构关系）。
+#
+# 与 L0 的对齐：
+#   - ParamUsage.param_key 的拼键规则（chain_query 读取时按此拼）：
+#       边参数：  "edge:<from>-><to>.<param_name>"
+#                 如 edge:seg_polysilicon->seg_wafer.cost_share
+#       环节参数："segment:<seg_id>.<param_name>"
+#                 如 segment:seg_polysilicon.cr5
+#   - evidence_ids 引用 L1/corpus/index.csv 的 E 前缀证据号
+#   - caliber 的值应能在 L1/ontology/glossary.yaml 查到（待写）
+#
+# 校准状态说明（全文件统一）：
+#   value: null + status: uncalibrated  = 格式已冻结，等待案例语料校准
+#   （案例定稿 + 模块1 语料入库后，S2/S3 按逐条 method 完成校准）
+# ============================================================================
+
+version: v0.2-format-frozen
+chain_id: pv
+frozen_at: null        # 案例参数全量校准后填日期
+
+edges:
+  # ---------------- 主链：成本占比 + 转嫁率 ----------------
+  # cost_share = 上游投入占下游营业成本比重（敏感性公式的核心系数）
+  # pass_through = 转嫁率（0-1，bargaining_power 打分映射）
+  # 幅度带符号约定与 L0 ShockVector 一致（v1.1 拍板·约定乙）
+
+  seg_industrialsilicon->seg_polysilicon:
+    cost_share:
+      value: 0.2
+      status: calibrated
+      evidence_ids: [E004]
+      as_of: "2026-12-31"
+      caliber: 营业成本口径（还原工序）
+      method: 模块1 extractor 从硅料厂商年报成本构成表提取工业硅占比
+    pass_through:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 价格传导口径（月度均价环比）
+      method: skills/bargaining_power.assess 规则化打分映射（读 config 阈值）
+
+  seg_polysilicon->seg_wafer:
+    cost_share:
+      value: 0.82
+      status: calibrated
+      evidence_ids: [E006]
+      as_of: "2024-12-31"
+      caliber: 营业成本口径
+      method: 模块1 extractor 从硅片厂商年报成本构成提取硅料占比；注意与现金成本口径区分（见 ontology）
+    pass_through:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 价格传导口径（月度均价环比）
+      method: skills/bargaining_power.assess；历史事件回测交叉验证
+
+  seg_wafer->seg_cell:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径
+      method: 模块1 extractor 从电池厂商年报提取硅片占比
+    pass_through:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 价格传导口径（周度报价环比）
+      method: skills/bargaining_power.assess
+
+  seg_cell->seg_module:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径
+      method: 模块1 extractor 从组件厂商年报提取电池片占比
+    pass_through:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 价格传导口径（周度报价环比）
+      method: skills/bargaining_power.assess
+
+  seg_module->seg_station:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 电站系统投资口径（BOS 外组件占比）
+      method: 模块1 extractor 从电站 EPC 招标文件/可研报告提取组件占系统成本比重
+    pass_through:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 价格传导口径（装机意愿传导）
+      method: 终端按 IRR 决策，此边传导致价模型而非线性转嫁；demand_backlash 环的参数化落点
+
+  # ---------------- 辅材边：成本占比（辅材无独立"转嫁率"概念，
+  #                     转嫁能力并入所在组件 BOM 的整体 pass_through）----------------
+  seg_quartzsand->seg_wafer:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径（坩埚摊销）
+      method: 模块1 extractor 从硅片厂商成本明细提取坩埚及石英砂折算占比
+    # 备注：石英砂约束主要影响供给弹性而非成本占比量级，供给冲击场景见 S4
+
+  seg_glass->seg_module:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径（双玻/单玻需分别校准）
+      method: 模块1 extractor 从组件厂商成本构成提取；双玻渗透率见 ontology 口径条目
+
+  seg_encapsulant->seg_module:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径（EVA/POE 分路线校准）
+      method: 模块1 extractor 提取胶膜占比；POE 粒子价格联动关系一并校准
+
+  seg_backsheet->seg_module:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径（单玻组件）
+      method: 模块1 extractor 提取；注意双玻趋势下结构性下降（替代环参数）
+
+  seg_frame->seg_module:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 营业成本口径
+      method: 模块1 extractor 提取边框占比；铝价联动见价格序列（模块1 price_series）
+
+  seg_silverpaste->seg_cell:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 电池非硅成本口径
+      method: 模块1 extractor 提取银浆占电池成本比重；银价+单位银耗双因子校准
+
+  seg_inverter->seg_station:
+    cost_share:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 电站系统投资口径
+      method: 模块1 extractor 从 EPC 招标文件提取逆变器占系统成本比重
+
+segments:
+  # ---------------- 环节级参数（非边维度）----------------
+  # 命名即键：segment:<seg_id>.<param_name>
+
+  seg_polysilicon:
+    cr5:
+      value: 0.6
+      status: calibrated
+      evidence_ids: [E001]
+      as_of: "2025-12-31"
+      caliber: 名义产能口径（与有效产能区分，见 ontology）
+      method: 模块1 从行业协会/上市公司公告统计产能份额；bargaining_power 打分输入之一
+    capacity_build_months:
+      value: 3
+      status: calibrated
+      evidence_ids: [E008]
+      as_of: "2024-12-31"
+      caliber: 名义产能口径（投产到达产）
+      method: 模块1 从扩产公告时间轴统计；supply_backlash 环的时滞参数
+
+  seg_wafer:
+    cr5:
+      value: 0.9
+      status: calibrated
+      evidence_ids: [E009]
+      as_of: "2026-09-22"
+      caliber: 名义产能口径
+      method: 模块1 从行业协会/上市公司公告统计
+
+  seg_cell:
+    cr5:
+      value: 0.67
+      status: calibrated
+      evidence_ids: [E009]
+      as_of: "2026-09-22"
+      caliber: 名义产能口径
+      method: 模块1 从行业协会/上市公司公告统计
+
+  seg_module:
+    cr5:
+      value: 0.8
+      status: calibrated
+      evidence_ids: [E009]
+      as_of: "2026-09-22"
+      caliber: 名义产能口径（或出货量口径，二选一并声明）
+      method: 模块1 从行业协会/上市公司公告统计
+
+  seg_silverpaste:
+    silver_per_cell:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 银耗口径（按主流电池技术路线分别校准，mg/片）
+      method: 模块1 从技术文献/厂商公告提取银耗；技术路线切换期需分路线平行校准
+
+  seg_station:
+    # 电站端需求价格敏感度：组件价格每变动 1pp 对装机量/排产的影响
+    # （demand_feedback 边的定量锚点——demand_backlash 反馈环的触发参数）
+    demand_price_elasticity:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 装机量口径（组件价格变动 % 对装机变动的弹性，无量纲）
+      method: 模块1 从历史装机-组件价格时间序列回归（tools/quant_lib）；注意与补贴退坡时期的结构性断点区分（Chow 检验）
+
+# ---------------- 反馈环参数（三个反馈结构各自的定量锚点）----------------
+# 键名对应 L0 FeedbackType：demand_backlash / supply_backlash / substitution_backlash
+# S4 skills/feedback_loop 识别环后，按这些参数判定触发条件与环强度
+
+loops:
+  demand_backlash:
+    # 触发阈值：组件价格涨幅超过终端可承受幅度 → 装机推迟/取消
+    # （电站 IRR 恶化 → 反向压缩全链需求）
+    trigger_price_rise_threshold:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 涨幅基期口径（组件价格相对基期的涨幅 %，基期与算法必声明）
+      method: 模块1 从历史装机数据与组件价格交叉定位（装机增速拐点对应的价格涨幅）；配合 L1/config/thresholds.yaml 的主观先验上界做区间
+    time_lag:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 时滞口径（月；价格信号 → 排产调整）
+      method: 模块1 从组件厂商排产公告与价格时间轴统计；S4 映射到 L0 Horizon 档位（short/mid/long）
+
+  supply_backlash:
+    # 扩产触发线：价格/利润率持续高于该线 → 触发新一轮扩产决策
+    expansion_trigger_margin:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 毛利率口径（行业平均，%）
+      method: 模块1 从历史扩产公告回溯当时的毛利率水平统计触发线
+    # 供给释放时滞：扩产决策 → 产能落地的时间（capacity_response 自环的环长）
+    capacity_release_lag_months:
+      value: 12
+      status: calibrated
+      evidence_ids: [E007]
+      as_of: "2024-12-31"
+      caliber: 时滞口径（月；决策 → 投产，名义产能口径）
+      method: 模块1 从扩产公告时间轴统计；与 segments.seg_polysilicon.capacity_build_months 交叉验证（后者为单环节细分值）
+
+  substitution_backlash:
+    # 替代速率：双玻渗透率年提升幅度（背板被第二块玻璃替代的速度）
+    double_glass_penetration_growth:
+      value: null
+      status: uncalibrated
+      evidence_ids: []
+      as_of: null
+      caliber: 双玻组件渗透率口径（年提升 pp，需声明统计范围）
+      method: 模块1 从行业协会/券商研报的双玻渗透率时间序列提取；注意口径（出货占比 vs 装机占比）
+
+# ---------------- 参数缺失已知项（诚实声明，S2 据此生成 ER 单）----------------
+# 以下维度已知需要但尚未建条目，S2 参数完备性检查时按需扩充：
+#   - 各环节产能利用率（utilization）：bargaining_power 打分输入，
+#     但数据更新频率高，建议放 L1/corpus 价格/开工率序列而非静态 params
+# 本文件新增参数必须：先在 chains/pv.yaml 有对应环节/边/反馈结构（若涉及），
+# 再按五件套格式添加，禁止省略 caliber。

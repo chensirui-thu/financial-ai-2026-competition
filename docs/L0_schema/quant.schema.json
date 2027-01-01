@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "L0 契约 — quant",
+  "definitions": {
+    "QuantResult": {
+      "$defs": {
+        "Baseline": {
+          "additionalProperties": false,
+          "description": "反事实基准：无此冲击、其他条件不变的对照场景。\n\n没有 baseline，\"影响多大\"无从谈起；历史类比（method=analogy）本质上\n就是构造对照组——construction 字段描述可比事件。",
+          "properties": {
+            "description": {
+              "description": "基准场景描述（如：无此冲击，2026H2 硅料价格维持 Q1 均值）",
+              "title": "Description",
+              "type": "string"
+            },
+            "construction": {
+              "description": "构造方法（历史均值 / 趋势外推 / 类比对照）",
+              "title": "Construction",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "基准值（有的话；纯定性对照可为 None）",
+              "title": "Value"
+            },
+            "value_unit": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "基准值单位",
+              "title": "Value Unit"
+            },
+            "evidence_ids": {
+              "description": "构造依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "description",
+            "construction",
+            "evidence_ids"
+          ],
+          "title": "Baseline",
+          "type": "object"
+        },
+        "Horizon": {
+          "description": "时间层（三维之\"时间\"）。切分与 skills/horizon_layer 一致。\n\n若调整分界月数，只改此处 zh 注释与 L1 配置，不动结构。\n同一冲击在不同 horizon 允许方向相反——这是合法数据，禁止抹平。",
+          "enum": [
+            "short",
+            "mid",
+            "long"
+          ],
+          "title": "Horizon",
+          "type": "string"
+        },
+        "ParamStatus": {
+          "description": "参数校准状态。knowledge/params/ 与 ParamUsage 共用。\n\n铁律：UNCALIBRATED 被 S5 调用时拒绝计算并报错——\n该判断在 tools/chain_query 查询入口与 L6 断言实现，不在此处。",
+          "enum": [
+            "calibrated",
+            "prior_uncalibrated",
+            "uncalibrated"
+          ],
+          "title": "ParamStatus",
+          "type": "string"
+        },
+        "ParamUsage": {
+          "additionalProperties": false,
+          "description": "参数快照：S5 取用参数那一刻的定格。\n\n为什么是快照而不是引用：S6\"参数校准完备\"校验要检查\"S5 用的时候是什么状态\"。\n引用 live 对象会因事后校准而失真；快照让 trace 与复现成立——\nparams 事后变了不影响既有测算的追溯。",
+          "properties": {
+            "param_key": {
+              "description": "参数名（如 edge:seg_polysilicon->seg_wafer.cost_share，对应 knowledge/params 键）",
+              "title": "Param Key",
+              "type": "string"
+            },
+            "value": {
+              "description": "本次取值",
+              "title": "Value",
+              "type": "number"
+            },
+            "status": {
+              "$ref": "#/$defs/ParamStatus",
+              "description": "使用时的校准状态快照（calibrated / prior_uncalibrated / uncalibrated）"
+            },
+            "evidence_ids": {
+              "description": "该值的证据，E 前缀 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "as_of": {
+              "description": "参数时点（数据截止日）",
+              "format": "date",
+              "title": "As Of",
+              "type": "string"
+            }
+          },
+          "required": [
+            "param_key",
+            "value",
+            "status",
+            "evidence_ids",
+            "as_of"
+          ],
+          "title": "ParamUsage",
+          "type": "object"
+        },
+        "QuantMethod": {
+          "description": "测算方法（S5）。MVP 必保 SENSITIVITY / SCENARIO / FINANCIAL_CHECK。",
+          "enum": [
+            "sensitivity",
+            "scenario",
+            "elasticity",
+            "analogy",
+            "financial_check"
+          ],
+          "title": "QuantMethod",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "测算结果：所有数字来自 Skill 纯函数，LLM 输出数字一律不采信。\n\nparams_used 是关键审计结构——\"这个数字用了哪些参数、参数当时什么状态\"\n由它变得可审计；S7 第四章\"方法局限\"直接消费 limitations。",
+      "properties": {
+        "id": {
+          "description": "测算号，Q 前缀递增（如 Q001）",
+          "pattern": "Q[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "target": {
+          "description": "测算对象（环节 id 或 firm_id）",
+          "title": "Target",
+          "type": "string"
+        },
+        "metric": {
+          "description": "指标（毛利率变动幅度 / 净利影响 / 产能利用率 …）",
+          "title": "Metric",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/QuantMethod",
+          "description": "sensitivity 敏感性 / scenario 情景 / elasticity 弹性 / analogy 类比 / financial_check 财务验证"
+        },
+        "formula": {
+          "description": "公式文本（如 Δ毛利率 = -cost_share × Δ价格 × (1-pass_through)）",
+          "title": "Formula",
+          "type": "string"
+        },
+        "params_used": {
+          "description": "参数快照列表，至少一条（无参数的测算也要快照常量假设）",
+          "items": {
+            "$ref": "#/$defs/ParamUsage"
+          },
+          "minItems": 1,
+          "title": "Params Used",
+          "type": "array"
+        },
+        "result_low": {
+          "description": "结果区间下限",
+          "title": "Result Low",
+          "type": "number"
+        },
+        "result_high": {
+          "description": "结果区间上限（单点结果 low=high）",
+          "title": "Result High",
+          "type": "number"
+        },
+        "result_unit": {
+          "description": "结果单位（pp / % / 亿元 …）",
+          "title": "Result Unit",
+          "type": "string"
+        },
+        "baseline": {
+          "$ref": "#/$defs/Baseline",
+          "description": "反事实基准（必填）"
+        },
+        "horizon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Horizon"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "适用时间层（不分层的测算可为 None）"
+        },
+        "limitations": {
+          "description": "方法局限，至少一条（第四章'方法局限'必填内容——没有局限的方法不存在）",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Limitations",
+          "type": "array"
+        },
+        "evidence_ids": {
+          "description": "依据，E 前缀证据 id 列表",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "target",
+        "metric",
+        "method",
+        "formula",
+        "params_used",
+        "result_low",
+        "result_high",
+        "result_unit",
+        "baseline",
+        "limitations",
+        "evidence_ids"
+      ],
+      "title": "QuantResult",
+      "type": "object"
+    },
+    "ParamUsage": {
+      "$defs": {
+        "ParamStatus": {
+          "description": "参数校准状态。knowledge/params/ 与 ParamUsage 共用。\n\n铁律：UNCALIBRATED 被 S5 调用时拒绝计算并报错——\n该判断在 tools/chain_query 查询入口与 L6 断言实现，不在此处。",
+          "enum": [
+            "calibrated",
+            "prior_uncalibrated",
+            "uncalibrated"
+          ],
+          "title": "ParamStatus",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "参数快照：S5 取用参数那一刻的定格。\n\n为什么是快照而不是引用：S6\"参数校准完备\"校验要检查\"S5 用的时候是什么状态\"。\n引用 live 对象会因事后校准而失真；快照让 trace 与复现成立——\nparams 事后变了不影响既有测算的追溯。",
+      "properties": {
+        "param_key": {
+          "description": "参数名（如 edge:seg_polysilicon->seg_wafer.cost_share，对应 knowledge/params 键）",
+          "title": "Param Key",
+          "type": "string"
+        },
+        "value": {
+          "description": "本次取值",
+          "title": "Value",
+          "type": "number"
+        },
+        "status": {
+          "$ref": "#/$defs/ParamStatus",
+          "description": "使用时的校准状态快照（calibrated / prior_uncalibrated / uncalibrated）"
+        },
+        "evidence_ids": {
+          "description": "该值的证据，E 前缀 id 列表",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "as_of": {
+          "description": "参数时点（数据截止日）",
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        }
+      },
+      "required": [
+        "param_key",
+        "value",
+        "status",
+        "evidence_ids",
+        "as_of"
+      ],
+      "title": "ParamUsage",
+      "type": "object"
+    },
+    "Baseline": {
+      "additionalProperties": false,
+      "description": "反事实基准：无此冲击、其他条件不变的对照场景。\n\n没有 baseline，\"影响多大\"无从谈起；历史类比（method=analogy）本质上\n就是构造对照组——construction 字段描述可比事件。",
+      "properties": {
+        "description": {
+          "description": "基准场景描述（如：无此冲击，2026H2 硅料价格维持 Q1 均值）",
+          "title": "Description",
+          "type": "string"
+        },
+        "construction": {
+          "description": "构造方法（历史均值 / 趋势外推 / 类比对照）",
+          "title": "Construction",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "基准值（有的话；纯定性对照可为 None）",
+          "title": "Value"
+        },
+        "value_unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "基准值单位",
+          "title": "Value Unit"
+        },
+        "evidence_ids": {
+          "description": "构造依据，E 前缀证据 id 列表",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "description",
+        "construction",
+        "evidence_ids"
+      ],
+      "title": "Baseline",
+      "type": "object"
+    }
+  }
+}

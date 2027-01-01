@@ -1,0 +1,246 @@
+# ============================================================================
+# L1/config/thresholds.yaml — 阈值与权重（L1 知识层 · 配置子层）
+# ============================================================================
+# 定位（《架构详解与提升版.md》§3.3.5）：
+#   判断类 Skill 打分档位用到的所有阈值/权重集中于此——声明式外置，
+#   每个值必须带三件套：value + basis（依据）+ evidence_ids（证据，可空）。
+#   评委可审查每个阈值的来路；主观赋值项强制标记 disclosure_required，
+#   S7 渲染时必须披露——"不是假装客观，而是诚实标注哪些是主观的"。
+#
+# 铁律：
+#   1. 与 params/ 的分工：params 是"待校准的产业事实"（校准前 null），
+#      config 是"打分判档的规则参数"（当前即可用，带依据声明）；
+#      判据规则本身在 L3 skills/，本文件只承运数值；
+#   2. 禁止占位数：value 有值就必须写清 basis；拿不出依据的写
+#      basis: 待评审确认 并标 disclosure_required: true；
+#   3. evidence_ids 引用 L1/corpus/ 的 E 前缀证据号（语料冻结前为空）；
+#      basis 与 evidence_ids 二者至少其一非空字符串/列表；
+#   4. 数值变更 = 规则变更：改这里的值要过评审（与契约同级纪律）。
+#
+# 消费方：
+#   - L3 bargaining_power.py：议价力打分读本文件阈值
+#   - L3 shock_transform.py：certainty → 区间宽度/confidence 映射
+#   - L3 feedback_loop.py：环强度判档
+#   - L3 firm_heterogeneity.py：财务耐力打分（三指标权重与档线）
+#   - L5 S5：情景权重（加权合成结论）
+#   - L6 断言 + L7 渲染：disclosure_required 清单 → 报告披露义务
+# ============================================================================
+
+version: v0.2
+frozen_at: null
+
+# ---------------------------------------------------------------------------
+# 0. 共享判档规则（多个 Skill 共用，避免各写一套）
+# ---------------------------------------------------------------------------
+common:
+  # 缺数据降级线：可用判据/输入条数低于此值 → confidence 降一档（不拒绝输出）
+  # 拍板点1（2026-09-16 探讨采纳）：缺省降级而非严词拒绝——
+  # 与"如实声明"基调一致：数据稀缺时给弱结论+标注，不硬凑也不摆烂
+  evidence_degrade_below:
+    value: 3
+    basis: 规则化打分的最低可信输入数（低于3条单薄，降档但仍可用）
+    evidence_ids: []
+  # 投票判档线：五判据投票，得票达到该比例才判入该档
+  vote_ratio_for_band:
+    value: 0.5
+    basis: 多数原则（5项判据中≥3项同向即成档）
+    evidence_ids: []
+
+# ---------------------------------------------------------------------------
+# 1. 议价能力打分（bargaining_power Skill 的档位依据）
+#    打分输入：集中度（cr5，params 校准后取值）+ 产能利用率（corpus 时序）
+#    输出：转嫁率档位 → 映射 params 的 pass_through 建议区间
+# ---------------------------------------------------------------------------
+bargaining_power:
+  # 集中度档线（cr5 之上为"高"）
+  cr_high:
+    value: 0.60
+    basis: 行业惯例（高集中度寡占经验线，案例语料到位后可校准）
+    evidence_ids: []
+  cr_mid:
+    value: 0.40
+    basis: 行业惯例（中等集中度分界）
+    evidence_ids: []
+  # 产能利用率档线
+  utilization_high:
+    value: 0.90
+    basis: 行业惯例（满产偏紧，供给弹性弱，转嫁能力强）
+    evidence_ids: []
+  utilization_low:
+    value: 0.70
+    basis: 行业惯例（供给宽松，转嫁能力弱）
+    evidence_ids: []
+  # 应收/营收预警线（财务风险侧的议价地位信号）
+  receivable_vs_revenue_alert:
+    value: 0.50
+    basis: 财报分析通行阈值（赊销占比过高 = 下游占款 = 议价弱势侧信号）
+    evidence_ids: []
+  # 打分档位 → pass_through 建议区间（映射表；键与 L0 Intensity 枚举值
+  # 严格对齐 high/mid/low；区间端点为建议值，S5 实际使用时仍以 params
+  # 校准值为准，此表仅做先验兜底与 sanity check）
+  pass_through_bands:
+    high:
+      value: [0.7, 1.0]
+      basis: 议价强档的经验区间（高集中+高开工）
+      evidence_ids: []
+    mid:
+      value: [0.3, 0.7]
+      basis: 中性档经验区间
+      evidence_ids: []
+    low:
+      value: [0.0, 0.3]
+      basis: 议价弱档经验区间（低集中或低开工）
+      evidence_ids: []
+  # ---- 五判据后三项档线（v0.2 补，bargaining_power 完整五判据）----
+  # 毛利率水位档线（对上游侧环节；深度亏损=无力承接涨价=传导阻断信号）
+  gross_margin_healthy:
+    value: 0.10
+    basis: 制造业毛利率健康线（案例语料到位后校准）
+    evidence_ids: []
+  gross_margin_distress:
+    value: 0.0
+    basis: 盈亏平衡线（低于此为深度亏损，议价弱侧强信号）
+    evidence_ids: []
+  # 库存周转天数档线（低=缺货偏紧，高=有缓冲、转嫁能力弱）
+  inventory_days_low:
+    value: 30
+    basis: 行业惯例（光伏主链月度级周转）
+    evidence_ids: []
+  inventory_days_high:
+    value: 90
+    basis: 行业惯例（超一季度库存视为高库存缓冲）
+    evidence_ids: []
+  # 客户集中度档线（前五大客户占比；集中=被大客户压价，议价弱侧信号）
+  customer_concentration_high:
+    value: 0.60
+    basis: 年报附注通行经验线（前五大客户占比）
+    evidence_ids: []
+
+# ---------------------------------------------------------------------------
+# 2. 冲击置信度映射（shock_transform Skill：S1 使用）
+#    EventCard.certainty → ShockVector 的区间宽度倍数与 confidence 档位
+#    宽度倍数作用于 S1 量化区间的基准宽度（基准宽度本身来自证据）
+# ---------------------------------------------------------------------------
+shock_transform:
+  certainty_map:
+    enforced:
+      width_multiplier: 1.0
+      confidence: mid
+      basis: 强制执行政策确定性高——窄区间，置信度不低于中
+      evidence_ids: []
+    effective:
+      width_multiplier: 1.5
+      confidence: mid
+      basis: 已生效但执行弹性存在——中等区间
+      evidence_ids: []
+    announced:
+      width_multiplier: 2.0
+      confidence: low
+      basis: 仅公告无强制力——宽区间低置信（架构文档铁律：禁止按强制标准处理）
+      evidence_ids: []
+  # 单点估计保护：证据只支撑单点时，强制膨胀为区间的最小宽度（±%）
+  min_interval_width_pct:
+    value: 2.0
+    basis: 审慎原则（单点证据强行窄区间会高估精度）
+    evidence_ids: []
+
+# ---------------------------------------------------------------------------
+# 3. 反馈环判档（feedback_loop Skill：S4 使用）
+# ---------------------------------------------------------------------------
+feedback_loop:
+  # 环强度三档的触发条件（满足条件数 → 档位）
+  strong_required_conditions:
+    value: 3
+    basis: skills/feedback_loop 判据清单三条全中为强环
+    evidence_ids: []
+  mid_required_conditions:
+    value: 2
+    basis: 判据清单命中两条为中环
+    evidence_ids: []
+  # 触发阈值兜底：loops 参数未校准时，用此主观先验上界做定性提示
+  # （不参与定量测算——定量必须等 params 校准）
+  trigger_fallback_margin:
+    value: 0.15
+    basis: 主观先验（行业毛利率超过 15pp 超额利润线易引发扩产冲动）
+    evidence_ids: []
+    disclosure_required: true
+
+# ---------------------------------------------------------------------------
+# 4. 情景权重（S5 情景组合：三情景加权）
+#    disclosure_required: true —— 主观赋值，报告必须披露
+# ---------------------------------------------------------------------------
+scenarios:
+  weights:
+    optimistic: 0.25
+    neutral: 0.50
+    pessimistic: 0.25
+    basis: 主观赋值（对称先验；无历史分布依据）
+    evidence_ids: []
+    disclosure_required: true
+
+# ---------------------------------------------------------------------------
+# 6. 利润现金流背离报警线（profit_cashflow_div Skill）
+# ---------------------------------------------------------------------------
+profit_cashflow_div:
+  # 应收增速 / 营收增速 的报警倍数（架构文档原例 1.5 倍）
+  receivable_growth_multiplier:
+    value: 1.5
+    basis: 财报分析通行阈值（放宽信用换收入的经典信号）
+    evidence_ids: []
+
+# ---------------------------------------------------------------------------
+# 7. 口径归一规则（cost_structure Skill）
+#    含税→不含税换算与成本口径换算的"可自动归一"白名单；
+#    白名单外的口径冲突一律拒绝计算（宁可炸响）
+# ---------------------------------------------------------------------------
+cost_structure:
+  # 增值税默认税率（含税价→不含税价换算；光伏链主流报价为含税价）
+  vat_rate_default:
+    value: 0.13
+    basis: 制造业增值税一般纳税人标准税率（公开税制）
+    evidence_ids: []
+  # 现金成本→营业成本换算的先验折旧摊销占比（拒绝精确换算，只给区间提示）
+  depreciation_share_prior:
+    value: 0.15
+    basis: 重资产行业折旧摊销占营业成本的先验比例（主观估计）
+    evidence_ids: []
+    disclosure_required: true
+
+# ---------------------------------------------------------------------------
+# 8. 一体化对冲规则（firm_heterogeneity Skill）
+# ---------------------------------------------------------------------------
+firm_heterogeneity:
+  # 营收占比低于该值的环节，一体化对冲时忽略不计
+  exposure_min_share:
+    value: 0.05
+    basis: 重要性水平（低于5%的布局环节对净影响无实质贡献）
+    evidence_ids: []
+
+# ---------------------------------------------------------------------------
+# 9. 财务耐力打分（financial_endurance：firm_heterogeneity 内部打分规则）
+#    §10-2 已拍板：结构按完整三指标定义，MVP 实现可裁剪为两指标
+# ---------------------------------------------------------------------------
+financial_endurance:
+  # 三指标权重（完整版结构；MVP 可只取前两项，权重归一化 0.5/0.5）
+  weights:
+    cash_to_debt: 0.4
+    asset_liability_ratio: 0.3
+    operating_cashflow_to_debt: 0.3
+    basis: 财务风险管理通行权重（偿债三视角：现金存量/杠杆/造血能力）
+    evidence_ids: []
+    disclosure_required: true
+  # 档线（打分结果 0-1 → 三档；给"受损企业谁先扛不住"排序用）
+  grade_lines:
+    strong: 0.6
+    mid: 0.35
+    basis: 经验分线（案例语料到位后校准）
+    evidence_ids: []
+  # 指标异常线（输入侧）
+  cash_to_debt_alert:
+    value: 0.5
+    basis: 货币资金/有息债务 < 0.5 视为偿债缓冲薄弱
+    evidence_ids: []
+  asset_liability_ratio_alert:
+    value: 0.70
+    basis: 制造业通行预警线（资产负债率）
+    evidence_ids: []

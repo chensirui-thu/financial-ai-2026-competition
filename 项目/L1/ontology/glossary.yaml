@@ -1,0 +1,262 @@
+# ============================================================================
+# L1/ontology/glossary.yaml — 口径字典（L1 知识层 · 口径子层）
+# ============================================================================
+# 为什么单独立一层（《架构详解与提升版.md》§3.3.3）：
+#   口径混用是量化错误第一大来源，且极难被发现——数字看起来都对，
+#   结论全错。本字典让 L3 skills/cost_structure.py 能自动比对口径、
+#   不一致时拒绝计算，而不是靠人眼把关。
+#
+# 消费方：
+#   - L3 cost_structure.py：测算前比对 params 间口径一致性
+#   - L4 prompts：S0/S3 提示词引用词条定义，约束 LLM 提取时声明口径
+#   - L6 assertions：交叉校验 Evidence.caliber 与测算所用参数的口径匹配
+#   - tests/test_ontology_glossary.py：机器执法（见下）
+#
+# 解析规则（机器执法的核心约定）：
+#   params / corpus 中任何 caliber 字符串，取第一个全角（或半角(）括号
+#   之前的整段前缀，必须：
+#     ① 等于某个词条的 term 或 aliases 之一；或
+#     ② 为保留值 not_applicable（L0 Evidence.caliber 约定：无口径概念）。
+#   括号内的限定语（如"还原工序""月度均价环比"）由词条定义的维度兜底，
+#   不参与匹配。
+#   例："营业成本口径（还原工序）" → 前缀"营业成本口径" → 命中 operating_cost。
+#
+# 与 L0 的对齐：
+#   - Evidence.caliber / EventNumber.caliber / ShockVector.caliber 的取值
+#     应能按本规则解析（not_applicable 为合法保留值）；
+#   - 本文件不定义数值，只定义口径；数值校准状态在 L1/params/。
+#
+# 词条字段：
+#   term_id     ASCII 机器键（snake_case，跨文件引用用）
+#   term        中文名（= params caliber 前缀匹配键）
+#   aliases     常用别名（同样参与前缀匹配）
+#   dimension   口径维度（cost/capacity/volume/price/share/consumption/
+#               lag/elasticity/margin/penetration）
+#   definition  定义（分母分子/统计边界说清楚）
+#   vs          最易混淆的对照口径
+#   warning     混用的后果（给评审与队友看的"为什么要在意"）
+#   source      定义锚点（公开准则/年报附注/行业协会；案例语料到位后
+#               可在 evidence_ids 挂 E-id 补强）
+#   evidence_ids 预留空列表（语料冻结前不挂——口径定义是行业常识，
+#               不强行造证据；案例相关的统计口径以语料锚定为准）
+# ============================================================================
+
+version: v0.1
+terms:
+  # ---------------- 成本维度 ----------------
+  - term_id: operating_cost
+    term: 营业成本口径
+    aliases: [生产成本口径]
+    dimension: cost
+    definition: 利润表营业成本——直接材料+直接人工+制造费用；成本占比类参数
+      （cost_share）默认分母。取自上市公司年报利润表及成本构成附注。
+    vs: 完全成本口径（另含期间费用）；现金成本口径（不含折旧摊销）
+    warning: 用现金成本冒充营业成本算转嫁弹性，会高估利润对价格的敏感度
+    source: 企业会计准则；上市公司年报附注（成本构成表）
+    evidence_ids: []
+
+  - term_id: cash_cost
+    term: 现金成本口径
+    aliases: [付现成本口径]
+    dimension: cost
+    definition: 不含折旧与摊销的付现成本。用于停产线判断——价格跌破
+      现金成本时企业理性选择是停产而非满产满销。
+    vs: 营业成本口径（含折旧摊销）
+    warning: 停产线判断误用营业成本会低估停产风险（把可承受价格线画高）
+    source: 行业通行分析口径；上市公司投资者关系活动记录（案例语料锚定）
+    evidence_ids: []
+
+  - term_id: full_cost
+    term: 完全成本口径
+    aliases: [全成本口径]
+    dimension: cost
+    definition: 营业成本+销售/管理/研发/财务四项期间费用。
+    vs: 营业成本口径
+    warning: 毛利率与净利率级别的结论混用口径，会把期间费用波动误读为
+      产业链传导效应
+    source: 企业会计准则利润表结构
+    evidence_ids: []
+
+  - term_id: non_silicon_cost
+    term: 电池非硅成本口径
+    aliases: []
+    dimension: cost
+    definition: 电池片成本中扣除硅片后的部分（银浆/化学品/折旧/人工等）。
+      银浆占比类参数（silver_per_cell 相关占比）的分母。
+    vs: 电池全成本口径（含硅片）
+    warning: 分母误用全成本会显著稀释银耗变化的传导测算结果
+    source: 上市公司年报成本构成附注；技术文献（案例语料锚定）
+    evidence_ids: []
+
+  - term_id: system_capex
+    term: 电站系统投资口径
+    aliases: [系统造价口径]
+    dimension: cost
+    definition: 电站全系统投资额（组件+BOS+其他），组件占比类参数的分母。
+      需声明是否含土地/接网/融资成本。
+    vs: 组件价格口径（只看组件单价，不含系统）
+    warning: 分母混淆会把组件降价对装机 IRR 的影响放大数倍
+    source: EPC 招标文件/可研报告（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 产能维度 ----------------
+  - term_id: nameplate_capacity
+    term: 名义产能口径
+    aliases: [设计产能口径, 铭牌产能口径]
+    dimension: capacity
+    definition: 设计产能。集中度（cr5）、扩产时滞类参数的默认统计基准。
+    vs: 有效产能口径（扣除检修/爬坡/落后产能）
+    warning: 用名义产能算过剩率会显著高估过剩程度（架构文档原例）
+    source: 上市公司扩产公告；行业协会产能统计
+    evidence_ids: []
+
+  - term_id: effective_capacity
+    term: 有效产能口径
+    aliases: [可用产能口径]
+    dimension: capacity
+    definition: 名义产能扣除停产/检修/爬坡/落后后的实际可用产能。
+    vs: 名义产能口径
+    warning: 供需平衡测算用名义产能会把"统计过剩"误读为"实际过剩"
+    source: 行业协会开工率统计；上市公司经营公告（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 量维度 ----------------
+  - term_id: installation_volume
+    term: 装机量口径
+    aliases: [装机口径]
+    dimension: volume
+    definition: 终端新增装机量。需与出货量（含库存缓冲与在途）、排产量
+      （生产计划）严格区分——三者在同一季度的差值可达两位数百分比。
+    vs: 出货量口径；排产量口径
+    warning: 需求弹性测算把出货当装机，库存周期会把弹性估计污染成
+      "假弹性"
+    source: 国家能源局装机统计；行业协会年度报告（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 价格维度 ----------------
+  - term_id: price_transmission
+    term: 价格传导口径
+    aliases: [传导口径]
+    dimension: price
+    definition: 转嫁率（pass_through）类参数的统计口径——需声明价格序列
+      类型（月度均价/周度报价/现货）与环比算法。默认月度均价环比。
+    vs: 单点价格口径（某日报价——噪声大，禁止用于转嫁率校准）
+    warning: 均价窗口不一致的两条价格序列算环比，转嫁率可以出现
+      大于 1 或小于 0 的荒谬值
+    source: 硅业分会周报/PVInfoLink 报价序列（案例语料锚定）
+    evidence_ids: []
+
+  - term_id: tax_inclusive_price
+    term: 含税价口径
+    aliases: [含税报价口径]
+    dimension: price
+    definition: 含增值税报价。光伏产业链主流报价为含税价；测算毛利率
+      （营业收入为不含税）必须先换算。
+    vs: 不含税价口径
+    warning: 含税价直接对不含税收入算毛利，成本占比会系统性偏高
+      （增值税率量级的偏差）
+    source: 上市公司年报收入确认政策；报价平台口径说明
+    evidence_ids: []
+
+  - term_id: price_basis
+    term: 涨幅基期口径
+    aliases: [基期口径]
+    dimension: price
+    definition: 涨幅百分比相对什么基期——环比/同比/相对事件前 N 日均价。
+      触发阈值类参数（如需求反噬的价格涨幅线）必须声明基期与算法。
+    vs: 指数点位口径（不声明基期的裸百分比无意义）
+    warning: 基期不同，同一条新闻可以算出 +8% 也可以算出 +25%，
+      阈值判断结论完全相反
+    source: 参数校准时按案例事件显式声明
+    evidence_ids: []
+
+  # ---------------- 份额维度 ----------------
+  - term_id: concentration
+    term: 集中度口径
+    aliases: [CR5口径, 市占率口径]
+    dimension: share
+    definition: 集中度（cr_n）/市占率的分母统计——名义产能加总/出货量加总/
+      需求总量，三选一并在参数处声明。默认名义产能口径。
+    vs: 出货集中度 vs 产能集中度（同一环节两个口径可差 10pp+）
+    warning: bargaining_power 打分若混用两个集中度口径，龙头与行业
+      均值的相对位置会错位，转嫁率判档随之出错
+    source: 行业协会统计；上市公司公告（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 消耗维度 ----------------
+  - term_id: silver_consumption
+    term: 银耗口径
+    aliases: [单位银耗口径]
+    dimension: consumption
+    definition: 单片电池银浆耗量（mg/片）。按技术路线分别校准
+      （不同路线栅线工艺差异大，禁止跨路线平均）。
+    vs: 银浆成本口径（金额口径——受银价干扰，与物理耗量是两个概念）
+    warning: 把银价波动混进"降银耗"趋势，会误判技术降本的真实斜率
+    source: 技术文献；厂商公告（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 时滞维度 ----------------
+  - term_id: time_lag
+    term: 时滞口径
+    aliases: [时滞统计口径]
+    dimension: lag
+    definition: 时滞必须声明起止事件——公告→投产/决策→投产/投产→达产，
+      三者相差可达 6-12 个月。反馈环时滞参数与扩产周期参数共用本口径。
+    vs: 建设周期口径（工程口径，不含决策犹豫期）
+    warning: 反馈环强度测算把"公告→投产"误当"决策→达产"，供给反噬
+      的到达时点会整体前移，环的方向判断可能反转
+    source: 扩产公告时间轴统计（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 弹性维度 ----------------
+  - term_id: demand_elasticity
+    term: 需求价格弹性口径
+    aliases: [价格弹性口径]
+    dimension: elasticity
+    definition: 自变量（组件价格变动 %）与因变量（装机量变动 %）的弹性，
+      无量纲。必须声明统计窗口与是否剔除政策期（如补贴退坡断点）。
+    vs: 收入弹性（因变量为行业收入——量价混合，禁止混用）
+    warning: 补贴退坡期数据混入弹性估计，会把政策需求与价格需求
+      混为一谈
+    source: 历史装机-价格时间序列回归（tools/quant_lib，Chow 断点检验）
+    evidence_ids: []
+
+  # ---------------- 利润维度 ----------------
+  - term_id: gross_margin
+    term: 毛利率口径
+    aliases: [毛利口径]
+    dimension: margin
+    definition: 毛利/营业收入。需声明主体范围——行业平均/龙头加权/
+      上市公司算术平均，三者不可互换。
+    vs: 营业利润率（含期间费用）；净利率
+    warning: 触发线用行业毛利率口径还是龙头毛利率口径结论不同——
+      若用龙头口径，会系统性高估全行业扩产冲动
+    source: 上市公司年报；行业协会年度报告（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 渗透率维度 ----------------
+  - term_id: double_glass_penetration
+    term: 双玻渗透率口径
+    aliases: [双玻组件渗透率口径]
+    dimension: penetration
+    definition: 双玻组件占组件总量的比重——出货占比或装机占比，
+      二选一并声明。替代环（背板被玻璃替代）的速率参数基准。
+    vs: 双玻产能口径（规划口径，与实际渗透差异大）
+    warning: 出货与装机口径的渗透率在抢装季差值可达 10pp，
+      替代速率测算会得出完全不同的结论
+    source: 行业协会/券商研报渗透率统计（案例语料锚定）
+    evidence_ids: []
+
+  # ---------------- 财务维度（企业层参数；2026-09-29 新增）----------------
+  - term_id: financial_report
+    term: 财务口径
+    aliases: [合并报表口径]
+    dimension: margin
+    definition: 企业财务指标的统计口径——以合并报表期末数为准，
+      资产负债率=总负债/总资产、有息负债率=有息负债/总资产；
+      企业层参数（firm 拼键）的默认口径，数据逐字取自年报正文原句。
+    vs: 母公司报表口径（不含并表子公司）；剔除预收后的调整口径
+    warning: 合并与母公司口径的杠杆指标可差 10pp+，跨口径比较会错判
+      企业财务弹性排序
+    source: 上市公司年度报告（财务分析章节"资产负债率"原句）
+    evidence_ids: []

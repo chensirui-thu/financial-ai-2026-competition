@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "L0 契约 — claim",
+  "definitions": {
+    "Claim": {
+      "$defs": {
+        "ClaimType": {
+          "description": "三标类型。全链每条 Claim 必带 claim_type。\n\n\"fact 必须挂证据、inference 必须挂方法/判据\"的强制校验在 L6 断言实现，\nL0 只保证字段存在。",
+          "enum": [
+            "fact",
+            "inference",
+            "opinion"
+          ],
+          "title": "ClaimType",
+          "type": "string"
+        },
+        "Confidence": {
+          "description": "置信度。ShockVector / QuantResult / Report 核心结论使用。\n\n与 event.certainty 的映射规则在 skills/shock_transform 与 L1 配置，不在 L0。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "陈述单元：全链每条结论性输出的最小载体。\n\n三标（claim_type）从 S0 开始就是字段——S6 才能自动断言\n\"存在未标注陈述=不合规\"，而不是靠人检查。",
+      "properties": {
+        "id": {
+          "description": "陈述号，CL 前缀递增（如 CL001）",
+          "pattern": "CL[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "description": "陈述文本",
+          "title": "Text",
+          "type": "string"
+        },
+        "claim_type": {
+          "$ref": "#/$defs/ClaimType",
+          "description": "三标：fact 事实 / inference 推论 / opinion 观点"
+        },
+        "evidence_ids": {
+          "description": "引用的证据 E-id 列表；是否允许为空按 claim_type 分规则（L6 断言）",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "step": {
+          "description": "产生于哪步（S0…S7）",
+          "title": "Step",
+          "type": "string"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confidence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "推论/观点的置信度；事实可不填"
+        },
+        "method_ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "方法/判据出处（如 skill:pass_through、Q001、CP003）。inference 类 Claim 靠它避免退化为 LLM 拍脑袋；关联结构（QuantResult/ConductionPath）已可追溯时可留空，L6 裁决",
+          "title": "Method Ref"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "claim_type",
+        "evidence_ids",
+        "step"
+      ],
+      "title": "Claim",
+      "type": "object"
+    },
+    "CounterView": {
+      "additionalProperties": false,
+      "description": "反方观点：与正方 Claim 一一关联，第六章\"反方观点与风险\"的数据来源。\n\n反方也须有证据（S3 强制采集）——无证据的反方观点不成立，\n故 evidence_ids 结构上即要求非空（这是设计稿明确写死的约束）。\ndisposition 三态对应 S6 集中终审\"反方证据吸收\"校验项。",
+      "properties": {
+        "claim_id": {
+          "description": "关联的正方 Claim（CL 前缀 id）",
+          "pattern": "CL[0-9]+",
+          "title": "Claim Id",
+          "type": "string"
+        },
+        "view": {
+          "description": "反方陈述",
+          "title": "View",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "description": "反方证据 E-id，至少一条（S3 强制采集）",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "disposition": {
+          "description": "处理结果：absorbed 已吸收进结论 / rejected_with_reason 有理由驳回 / open 保留分歧并列展示（不选边）",
+          "enum": [
+            "absorbed",
+            "rejected_with_reason",
+            "open"
+          ],
+          "title": "Disposition",
+          "type": "string"
+        }
+      },
+      "required": [
+        "claim_id",
+        "view",
+        "evidence_ids",
+        "disposition"
+      ],
+      "title": "CounterView",
+      "type": "object"
+    }
+  }
+}

@@ -1,0 +1,635 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "L0 契约 — conduction",
+  "definitions": {
+    "ConductionPath": {
+      "$defs": {
+        "AnalysisLevel": {
+          "description": "分析层级（三维之\"层级\"）。S4 产出。",
+          "enum": [
+            "segment",
+            "firm"
+          ],
+          "title": "AnalysisLevel",
+          "type": "string"
+        },
+        "Direction": {
+          "description": "传导方向（三维之\"方向\"）。S4 产出。",
+          "enum": [
+            "cost_push",
+            "demand_pull",
+            "substitution"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "Horizon": {
+          "description": "时间层（三维之\"时间\"）。切分与 skills/horizon_layer 一致。\n\n若调整分界月数，只改此处 zh 注释与 L1 配置，不动结构。\n同一冲击在不同 horizon 允许方向相反——这是合法数据，禁止抹平。",
+          "enum": [
+            "short",
+            "mid",
+            "long"
+          ],
+          "title": "Horizon",
+          "type": "string"
+        },
+        "ImpactSign": {
+          "description": "影响方向。ConductionPath / FirmImpact 使用。",
+          "enum": [
+            "positive",
+            "negative",
+            "mixed",
+            "uncertain"
+          ],
+          "title": "ImpactSign",
+          "type": "string"
+        },
+        "Intensity": {
+          "description": "影响/环强度档位。规则化打分在 Skill（读 L1 阈值），此处只承运档位。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Intensity",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "传导路径：方向×时间×层级 三维展开后的单行。\n\nsign 按 horizon 分行存储——同一冲击短长期方向相反是合法数据，\n不允许用一行\"综合结论\"把它抹平。",
+      "properties": {
+        "id": {
+          "description": "路径号，CP 前缀递增（如 CP001）",
+          "title": "Id",
+          "type": "string"
+        },
+        "shock_id": {
+          "description": "源冲击 SH 前缀 id",
+          "title": "Shock Id",
+          "type": "string"
+        },
+        "path": {
+          "description": "环节序列（如 [seg_polysilicon, seg_wafer, seg_cell]，元素为 chains 拓扑环节 id）",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Path",
+          "type": "array"
+        },
+        "direction": {
+          "$ref": "#/$defs/Direction",
+          "description": "cost_push 成本推动 / demand_pull 需求拉动 / substitution 替代"
+        },
+        "horizon": {
+          "$ref": "#/$defs/Horizon",
+          "description": "short 0-3月 / mid 3-18月 / long 18月+"
+        },
+        "level": {
+          "$ref": "#/$defs/AnalysisLevel",
+          "description": "segment 环节级 / firm 企业级"
+        },
+        "sign": {
+          "$ref": "#/$defs/ImpactSign",
+          "description": "对路径末端环节的影响方向（含 mixed/uncertain）"
+        },
+        "intensity": {
+          "$ref": "#/$defs/Intensity",
+          "description": "强度档位 high/mid/low（打分规则在 Skill）"
+        },
+        "intensity_basis": {
+          "description": "强度依据（引用什么判据/参数，如 bargaining_power 判据清单）",
+          "title": "Intensity Basis",
+          "type": "string"
+        },
+        "is_blocked": {
+          "description": "是否阻断点（低价环节无法转嫁等）",
+          "title": "Is Blocked",
+          "type": "boolean"
+        },
+        "block_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "阻断原因；is_blocked=False 时必须为 None",
+          "title": "Block Reason"
+        },
+        "evidence_ids": {
+          "description": "依据，E 前缀证据 id 列表",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "claim_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "对应的推论 Claim（CL 前缀 id）",
+          "title": "Claim Id"
+        }
+      },
+      "required": [
+        "id",
+        "shock_id",
+        "path",
+        "direction",
+        "horizon",
+        "level",
+        "sign",
+        "intensity",
+        "intensity_basis",
+        "is_blocked",
+        "evidence_ids"
+      ],
+      "title": "ConductionPath",
+      "type": "object"
+    },
+    "FeedbackLoop": {
+      "$defs": {
+        "FeedbackType": {
+          "description": "反馈环类型。skills/feedback_loop 三条环，S4 产出。",
+          "enum": [
+            "demand_backlash",
+            "supply_backlash",
+            "substitution_backlash"
+          ],
+          "title": "FeedbackType",
+          "type": "string"
+        },
+        "Horizon": {
+          "description": "时间层（三维之\"时间\"）。切分与 skills/horizon_layer 一致。\n\n若调整分界月数，只改此处 zh 注释与 L1 配置，不动结构。\n同一冲击在不同 horizon 允许方向相反——这是合法数据，禁止抹平。",
+          "enum": [
+            "short",
+            "mid",
+            "long"
+          ],
+          "title": "Horizon",
+          "type": "string"
+        },
+        "Intensity": {
+          "description": "影响/环强度档位。规则化打分在 Skill（读 L1 阈值），此处只承运档位。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Intensity",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "反馈环：需求反噬 / 供给反噬 / 替代反噬，找自我瓦解条件（缺陷①的解法）。\n\npath 含回边（序列首尾相接成环），与 ConductionPath 的单向无环约束互补。\nv1.1：闭合性从 docstring 承诺升级为结构校验（path[0] == path[-1]）。",
+      "properties": {
+        "id": {
+          "description": "反馈环号，FB 前缀递增（如 FB001）",
+          "pattern": "FB[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "loop_type": {
+          "$ref": "#/$defs/FeedbackType",
+          "description": "demand_backlash / supply_backlash / substitution_backlash"
+        },
+        "path": {
+          "description": "环节序列（含回边，如 [seg_wafer, seg_station, seg_wafer]，首尾衔接成环）",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 2,
+          "title": "Path",
+          "type": "array"
+        },
+        "trigger_condition": {
+          "description": "触发条件（如：组件价格涨幅超过终端可承受阈值）",
+          "title": "Trigger Condition",
+          "type": "string"
+        },
+        "time_lag": {
+          "$ref": "#/$defs/Horizon",
+          "description": "预计时滞档位"
+        },
+        "strength": {
+          "$ref": "#/$defs/Intensity",
+          "description": "环强度 high/mid/low"
+        },
+        "self_dissolving": {
+          "description": "是否自我瓦解条件（True=该受益结论可能被本环瓦解）",
+          "title": "Self Dissolving",
+          "type": "boolean"
+        },
+        "evidence_ids": {
+          "description": "依据，E 前缀证据 id 列表",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "loop_type",
+        "path",
+        "trigger_condition",
+        "time_lag",
+        "strength",
+        "self_dissolving",
+        "evidence_ids"
+      ],
+      "title": "FeedbackLoop",
+      "type": "object"
+    },
+    "FirmImpact": {
+      "$defs": {
+        "ImpactSign": {
+          "description": "影响方向。ConductionPath / FirmImpact 使用。",
+          "enum": [
+            "positive",
+            "negative",
+            "mixed",
+            "uncertain"
+          ],
+          "title": "ImpactSign",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "企业影响：环节结论落到企业（缺陷⑥的解法）。\n\n一体化企业的内部传导≠市场传导，环节结论直接套会出方向性错误——\nnet_sign 已是垂直一体化对冲后的净值。\nfinancial_endurance 打分规则在 skills/firm_heterogeneity（§10-2 已拍板：\n结构按完整三指标定义，实现期 MVP 可裁剪为两指标简化版）。",
+      "properties": {
+        "firm_id": {
+          "description": "企业标识（如 firm_tcl_greenenergy，对应语料库主体表）",
+          "title": "Firm Id",
+          "type": "string"
+        },
+        "firm_name": {
+          "description": "企业名",
+          "title": "Firm Name",
+          "type": "string"
+        },
+        "exposure_segment": {
+          "description": "布局环节列表（chains 拓扑环节 id）",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Exposure Segment",
+          "type": "array"
+        },
+        "net_sign": {
+          "$ref": "#/$defs/ImpactSign",
+          "description": "净方向（一体化对冲后的净值）"
+        },
+        "cost_curve_percentile": {
+          "anyOf": [
+            {
+              "maximum": 1.0,
+              "minimum": 0.0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "成本曲线分位（0-1，0=成本最低；决策赛段再补，MVP 可为 None）",
+          "title": "Cost Curve Percentile"
+        },
+        "vertical_integration_hedge": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "一体化对冲描述（内部交易抵消多少）",
+          "title": "Vertical Integration Hedge"
+        },
+        "financial_endurance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "财务耐力打分（货币资金/有息负债/资产负债率合成，规则在 Skill）",
+          "title": "Financial Endurance"
+        },
+        "tier": {
+          "description": "梯队（受益 / 受损 / 分化，第五章'分梯队'依据；取值域由 S4/S5 词表约束）",
+          "title": "Tier",
+          "type": "string"
+        },
+        "evidence_ids": {
+          "description": "依据，E 前缀证据 id 列表",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "firm_id",
+        "firm_name",
+        "exposure_segment",
+        "net_sign",
+        "tier",
+        "evidence_ids"
+      ],
+      "title": "FirmImpact",
+      "type": "object"
+    },
+    "ConductionMatrix": {
+      "$defs": {
+        "AnalysisLevel": {
+          "description": "分析层级（三维之\"层级\"）。S4 产出。",
+          "enum": [
+            "segment",
+            "firm"
+          ],
+          "title": "AnalysisLevel",
+          "type": "string"
+        },
+        "ConductionPath": {
+          "additionalProperties": false,
+          "description": "传导路径：方向×时间×层级 三维展开后的单行。\n\nsign 按 horizon 分行存储——同一冲击短长期方向相反是合法数据，\n不允许用一行\"综合结论\"把它抹平。",
+          "properties": {
+            "id": {
+              "description": "路径号，CP 前缀递增（如 CP001）",
+              "title": "Id",
+              "type": "string"
+            },
+            "shock_id": {
+              "description": "源冲击 SH 前缀 id",
+              "title": "Shock Id",
+              "type": "string"
+            },
+            "path": {
+              "description": "环节序列（如 [seg_polysilicon, seg_wafer, seg_cell]，元素为 chains 拓扑环节 id）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Path",
+              "type": "array"
+            },
+            "direction": {
+              "$ref": "#/$defs/Direction",
+              "description": "cost_push 成本推动 / demand_pull 需求拉动 / substitution 替代"
+            },
+            "horizon": {
+              "$ref": "#/$defs/Horizon",
+              "description": "short 0-3月 / mid 3-18月 / long 18月+"
+            },
+            "level": {
+              "$ref": "#/$defs/AnalysisLevel",
+              "description": "segment 环节级 / firm 企业级"
+            },
+            "sign": {
+              "$ref": "#/$defs/ImpactSign",
+              "description": "对路径末端环节的影响方向（含 mixed/uncertain）"
+            },
+            "intensity": {
+              "$ref": "#/$defs/Intensity",
+              "description": "强度档位 high/mid/low（打分规则在 Skill）"
+            },
+            "intensity_basis": {
+              "description": "强度依据（引用什么判据/参数，如 bargaining_power 判据清单）",
+              "title": "Intensity Basis",
+              "type": "string"
+            },
+            "is_blocked": {
+              "description": "是否阻断点（低价环节无法转嫁等）",
+              "title": "Is Blocked",
+              "type": "boolean"
+            },
+            "block_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "阻断原因；is_blocked=False 时必须为 None",
+              "title": "Block Reason"
+            },
+            "evidence_ids": {
+              "description": "依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "claim_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "对应的推论 Claim（CL 前缀 id）",
+              "title": "Claim Id"
+            }
+          },
+          "required": [
+            "id",
+            "shock_id",
+            "path",
+            "direction",
+            "horizon",
+            "level",
+            "sign",
+            "intensity",
+            "intensity_basis",
+            "is_blocked",
+            "evidence_ids"
+          ],
+          "title": "ConductionPath",
+          "type": "object"
+        },
+        "Direction": {
+          "description": "传导方向（三维之\"方向\"）。S4 产出。",
+          "enum": [
+            "cost_push",
+            "demand_pull",
+            "substitution"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "FeedbackLoop": {
+          "additionalProperties": false,
+          "description": "反馈环：需求反噬 / 供给反噬 / 替代反噬，找自我瓦解条件（缺陷①的解法）。\n\npath 含回边（序列首尾相接成环），与 ConductionPath 的单向无环约束互补。\nv1.1：闭合性从 docstring 承诺升级为结构校验（path[0] == path[-1]）。",
+          "properties": {
+            "id": {
+              "description": "反馈环号，FB 前缀递增（如 FB001）",
+              "pattern": "FB[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "loop_type": {
+              "$ref": "#/$defs/FeedbackType",
+              "description": "demand_backlash / supply_backlash / substitution_backlash"
+            },
+            "path": {
+              "description": "环节序列（含回边，如 [seg_wafer, seg_station, seg_wafer]，首尾衔接成环）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "title": "Path",
+              "type": "array"
+            },
+            "trigger_condition": {
+              "description": "触发条件（如：组件价格涨幅超过终端可承受阈值）",
+              "title": "Trigger Condition",
+              "type": "string"
+            },
+            "time_lag": {
+              "$ref": "#/$defs/Horizon",
+              "description": "预计时滞档位"
+            },
+            "strength": {
+              "$ref": "#/$defs/Intensity",
+              "description": "环强度 high/mid/low"
+            },
+            "self_dissolving": {
+              "description": "是否自我瓦解条件（True=该受益结论可能被本环瓦解）",
+              "title": "Self Dissolving",
+              "type": "boolean"
+            },
+            "evidence_ids": {
+              "description": "依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "loop_type",
+            "path",
+            "trigger_condition",
+            "time_lag",
+            "strength",
+            "self_dissolving",
+            "evidence_ids"
+          ],
+          "title": "FeedbackLoop",
+          "type": "object"
+        },
+        "FeedbackType": {
+          "description": "反馈环类型。skills/feedback_loop 三条环，S4 产出。",
+          "enum": [
+            "demand_backlash",
+            "supply_backlash",
+            "substitution_backlash"
+          ],
+          "title": "FeedbackType",
+          "type": "string"
+        },
+        "Horizon": {
+          "description": "时间层（三维之\"时间\"）。切分与 skills/horizon_layer 一致。\n\n若调整分界月数，只改此处 zh 注释与 L1 配置，不动结构。\n同一冲击在不同 horizon 允许方向相反——这是合法数据，禁止抹平。",
+          "enum": [
+            "short",
+            "mid",
+            "long"
+          ],
+          "title": "Horizon",
+          "type": "string"
+        },
+        "ImpactSign": {
+          "description": "影响方向。ConductionPath / FirmImpact 使用。",
+          "enum": [
+            "positive",
+            "negative",
+            "mixed",
+            "uncertain"
+          ],
+          "title": "ImpactSign",
+          "type": "string"
+        },
+        "Intensity": {
+          "description": "影响/环强度档位。规则化打分在 Skill（读 L1 阈值），此处只承运档位。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Intensity",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "传导矩阵容器：一次冲击的三维展开全量结果。\n\nblock_points 引用 paths 内的 CP-id（结构级校验保证引用一致性）；\nFirmImpact 不挂在本容器——企业影响由 S4 层级维产出、S5 深化后\n直接进 Context，避免双重归属。",
+      "properties": {
+        "shock_id": {
+          "description": "源冲击 SH 前缀 id",
+          "pattern": "SH[0-9]+",
+          "title": "Shock Id",
+          "type": "string"
+        },
+        "paths": {
+          "description": "三维展开的路径集合（方向×时间×层级各维度分行）",
+          "items": {
+            "$ref": "#/$defs/ConductionPath"
+          },
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        },
+        "loops": {
+          "description": "反馈环清单",
+          "items": {
+            "$ref": "#/$defs/FeedbackLoop"
+          },
+          "title": "Loops",
+          "type": "array"
+        },
+        "block_points": {
+          "description": "阻断点 CP-id 清单；v1.1 起必须与 paths[].is_blocked=True 的集合完全一致（派生冗余，双写校验）",
+          "items": {
+            "type": "string"
+          },
+          "title": "Block Points",
+          "type": "array"
+        }
+      },
+      "required": [
+        "shock_id",
+        "paths"
+      ],
+      "title": "ConductionMatrix",
+      "type": "object"
+    }
+  }
+}

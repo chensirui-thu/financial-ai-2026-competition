@@ -1,0 +1,24 @@
+# 运行环境要求（L0 契约层）
+# Python 3.13+（开发用 3.14.0，实测 3.13 亦可）
+#
+# 重建虚拟环境（拿到项目后的第一步）：
+#   python -m venv venv
+#   venv\Scripts\pip install -r requirements.txt
+#   venv\Scripts\python tests\test_contracts_v11.py
+#
+# L0 契约包本体只需要前两个依赖；
+# 其余是 tests/export_schema.py、PDF 生成（reportlab）、
+# OCR（rapidocr，语料处理用）等周边工具的依赖。
+pydantic==2.13.5          # L0 契约层唯一硬依赖
+annotated-types==0.8.0    # pydantic 传递依赖（版本随 pydantic 走）
+
+# ---- 以下为周边工具依赖，仅运行 L0 可不装 ----
+PyYAML==6.0.3             # L1/ YAML 配置读取（后续 states/技能层用）
+numpy==2.5.3              # 数值计算（后续测算用）
+reportlab==5.0.1          # 中文 PDF 生成（gen_arch_pdf.py 用）
+pymupdf==1.28.2          # PDF 校验/页数检查
+pypdf==6.18.1            # PDF 拆分
+pillow==12.3.0           # 图像处理（OCR 配套）
+rapidocr-onnxruntime==1.2.3  # 竞赛文档 OCR
+opencv-python==5.0.0.93     # rapidocr 依赖
+openai==3.11.0              # LLM 调用（states/llm 层用）

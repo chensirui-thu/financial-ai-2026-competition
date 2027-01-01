@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "L0 契约 — shock",
+  "definitions": {
+    "ShockVector": {
+      "$defs": {
+        "Confidence": {
+          "description": "置信度。ShockVector / QuantResult / Report 核心结论使用。\n\n与 event.certainty 的映射规则在 skills/shock_transform 与 L1 配置，不在 L0。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "ShockPath": {
+          "description": "冲击转换路径。政策类走约束链时，ShockVector.transform_chain 须逐环留痕。",
+          "enum": [
+            "direct",
+            "constraint_chain"
+          ],
+          "title": "ShockPath",
+          "type": "string"
+        },
+        "ShockType": {
+          "description": "冲击类型。S1 产出，对应 shock_transform 的三条转换路径。",
+          "enum": [
+            "price",
+            "quantity",
+            "cost"
+          ],
+          "title": "ShockType",
+          "type": "string"
+        },
+        "UnquantifiablePart": {
+          "additionalProperties": false,
+          "description": "无法量化的部分：三字段说清\"是什么、为什么、怎么处理\"。\n\n\"无法量化就如实写 unquantifiable，禁止硬凑数字\"这条得分纪律的\n结构载体——S7 第八章与边界声明直接消费。",
+          "properties": {
+            "aspect": {
+              "description": "哪个方面无法量化（如：技术路线替代速度）",
+              "title": "Aspect",
+              "type": "string"
+            },
+            "reason": {
+              "description": "为什么（无数据 / 无先例 / 影响机制不清）",
+              "title": "Reason",
+              "type": "string"
+            },
+            "treatment": {
+              "description": "处理方式（降级定性 / 仅方向性提示 / 列入边界声明）",
+              "title": "Treatment",
+              "type": "string"
+            }
+          },
+          "required": [
+            "aspect",
+            "reason",
+            "treatment"
+          ],
+          "title": "UnquantifiablePart",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "冲击向量：从定性跨到定量的唯一桥梁（缺陷②的解法）。\n\n幅度一律区间表述：单点估计时 low=high，禁止占位值——\n要么有证据，要么进 unquantifiable。",
+      "properties": {
+        "id": {
+          "description": "冲击号，SH 前缀递增（如 SH001）",
+          "pattern": "SH[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "源事件 EV 前缀 id",
+          "pattern": "EV[0-9]+",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "shock_type": {
+          "$ref": "#/$defs/ShockType",
+          "description": "price 价格 / quantity 数量 / cost 成本"
+        },
+        "target_segment": {
+          "description": "首先受冲击的环节 id（如 seg_polysilicon，对应 chains 拓扑）",
+          "minLength": 1,
+          "title": "Target Segment",
+          "type": "string"
+        },
+        "direction": {
+          "description": "+1 利好 / -1 利空（对目标环节）",
+          "title": "Direction",
+          "type": "integer"
+        },
+        "magnitude_low": {
+          "description": "幅度区间下限",
+          "title": "Magnitude Low",
+          "type": "number"
+        },
+        "magnitude_high": {
+          "description": "幅度区间上限（单点估计时 low=high，禁止占位值）",
+          "title": "Magnitude High",
+          "type": "number"
+        },
+        "magnitude_unit": {
+          "description": "单位（% / 元/kg / 万吨 …）",
+          "title": "Magnitude Unit",
+          "type": "string"
+        },
+        "caliber": {
+          "description": "口径声明（无口径概念填 not_applicable）",
+          "title": "Caliber",
+          "type": "string"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence",
+          "description": "与 event.certainty 挂钩的规则映射结果"
+        },
+        "transform_chain": {
+          "description": "转换链留痕：政策类为 约束→行为→数量/成本 各环节描述，逐环可查",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Transform Chain",
+          "type": "array"
+        },
+        "transform_path": {
+          "$ref": "#/$defs/ShockPath",
+          "description": "direct 直接路径 / constraint_chain 约束链路径"
+        },
+        "evidence_ids": {
+          "description": "幅度取值依据，E 前缀证据 id 列表；空列表是否合法由 L6 断言（S1 出口必查）",
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence Ids",
+          "type": "array"
+        },
+        "unquantifiable": {
+          "description": "无法量化的部分，如实声明",
+          "items": {
+            "$ref": "#/$defs/UnquantifiablePart"
+          },
+          "title": "Unquantifiable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "event_id",
+        "shock_type",
+        "target_segment",
+        "direction",
+        "magnitude_low",
+        "magnitude_high",
+        "magnitude_unit",
+        "caliber",
+        "confidence",
+        "transform_chain",
+        "transform_path",
+        "evidence_ids"
+      ],
+      "title": "ShockVector",
+      "type": "object"
+    },
+    "UnquantifiablePart": {
+      "additionalProperties": false,
+      "description": "无法量化的部分：三字段说清\"是什么、为什么、怎么处理\"。\n\n\"无法量化就如实写 unquantifiable，禁止硬凑数字\"这条得分纪律的\n结构载体——S7 第八章与边界声明直接消费。",
+      "properties": {
+        "aspect": {
+          "description": "哪个方面无法量化（如：技术路线替代速度）",
+          "title": "Aspect",
+          "type": "string"
+        },
+        "reason": {
+          "description": "为什么（无数据 / 无先例 / 影响机制不清）",
+          "title": "Reason",
+          "type": "string"
+        },
+        "treatment": {
+          "description": "处理方式（降级定性 / 仅方向性提示 / 列入边界声明）",
+          "title": "Treatment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "aspect",
+        "reason",
+        "treatment"
+      ],
+      "title": "UnquantifiablePart",
+      "type": "object"
+    }
+  }
+}

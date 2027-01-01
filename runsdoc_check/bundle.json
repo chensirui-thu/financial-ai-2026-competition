@@ -1,0 +1,298 @@
+{
+  "report": {
+    "event_id": "EV001",
+    "title": "产业链影响分析（骨架）：操作说明验证：硅料倡议书",
+    "overall_conclusion": "【mock·s7_summary】基于输入（summary）生成的模板化叙述。",
+    "chapters": [
+      {
+        "no": 1,
+        "title": "事件摘要与核心结论",
+        "claims": [
+          {
+            "id": "CL001",
+            "text": "事件：操作说明验证：硅料倡议书（政策发布，已公告（无强制力））",
+            "claim_type": "fact",
+            "evidence_ids": [
+              "E001"
+            ],
+            "step": "S0",
+            "confidence": "mid",
+            "method_ref": null
+          },
+          {
+            "id": "CL002",
+            "text": "【mock·s7_summary】基于输入（summary）生成的模板化叙述。",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S7",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 2,
+        "title": "冲击定位与图谱视图",
+        "claims": [
+          {
+            "id": "CL003",
+            "text": "震中环节：seg_polysilicon；枚举传导路径 1 条",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S2",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 3,
+        "title": "三维传导路径",
+        "claims": [
+          {
+            "id": "CL004",
+            "text": "传导路径 1 条（阻断待定 1 条）；反馈环 0 个（骨架级，未校准）",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S4",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 4,
+        "title": "量化测算",
+        "claims": [
+          {
+            "id": "CL005",
+            "text": "量化测算 0 项；拒绝计算 1 项（参数未校准——require_param 铁律）",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S5",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 5,
+        "title": "企业影响评估",
+        "claims": [
+          {
+            "id": "CL006",
+            "text": "企业级影响评估：骨架期未展开（层级维决赛目标）",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S7",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 6,
+        "title": "反方观点与风险",
+        "claims": [
+          {
+            "id": "CL007",
+            "text": "反方观点：骨架期未采集（S6 已记为未通过项，如实声明）",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S7",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 7,
+        "title": "适用边界声明",
+        "claims": [
+          {
+            "id": "CL008",
+            "text": "适用边界：certainty=announced；未通过校验 3 项；置信度说明：【mock·s7_summary】基于输入（summary）生成的模板化叙述。",
+            "claim_type": "inference",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S7",
+            "confidence": "low",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      },
+      {
+        "no": 8,
+        "title": "证据清单与数据缺口",
+        "claims": [
+          {
+            "id": "CL009",
+            "text": "证据 4 条；数据缺口 0 项（详见缺口清单）",
+            "claim_type": "fact",
+            "evidence_ids": [
+              "E001",
+              "E002",
+              "E003",
+              "E004"
+            ],
+            "step": "S3",
+            "confidence": "mid",
+            "method_ref": null
+          }
+        ],
+        "counter_views": [],
+        "data_gaps": []
+      }
+    ],
+    "generated_at": "2026-09-25T13:48:45Z"
+  },
+  "event_card": {
+    "id": "EV001",
+    "title": "操作说明验证：硅料倡议书",
+    "event_type": "政策发布",
+    "description": "操作说明验证：硅料倡议书",
+    "occurred_at": "2026-07-01",
+    "announced_at": "2026-06-25",
+    "domain": "pv",
+    "scope": "全国",
+    "certainty": "announced",
+    "reversibility": "mid",
+    "source_ids": [
+      "E001"
+    ],
+    "key_numbers": [
+      {
+        "label": "事件幅度（CLI 参数）",
+        "value": 8.0,
+        "unit": "%",
+        "caliber": "not_applicable",
+        "evidence_id": "E001"
+      }
+    ],
+    "parse_claims": []
+  },
+  "shock_vectors": [
+    {
+      "id": "SH001",
+      "event_id": "EV001",
+      "shock_type": "price",
+      "target_segment": "seg_polysilicon",
+      "direction": -1,
+      "magnitude_low": -2.0,
+      "magnitude_high": 18.0,
+      "magnitude_unit": "%",
+      "caliber": "not_applicable",
+      "confidence": "low",
+      "transform_chain": [
+        "直接路径：价格冲击幅度取自证据（价格序列/成本数据）"
+      ],
+      "transform_path": "direct",
+      "evidence_ids": [
+        "E001"
+      ],
+      "unquantifiable": []
+    }
+  ],
+  "evidences": [
+    {
+      "id": "E001",
+      "source_type": "B",
+      "source_title": "【演示占位】通用语料命中（非真实证据）",
+      "locator": "demo_corpus#1",
+      "as_of": "2026-06-30",
+      "caliber": "not_applicable",
+      "quote": null,
+      "url_or_path": null,
+      "retrieved_at": "2026-09-16T12:00:00"
+    },
+    {
+      "id": "E002",
+      "source_type": "B",
+      "source_title": "【演示占位】通用语料命中（非真实证据）",
+      "locator": "demo_corpus#1",
+      "as_of": "2026-06-30",
+      "caliber": "not_applicable",
+      "quote": null,
+      "url_or_path": null,
+      "retrieved_at": "2026-09-16T12:00:00"
+    },
+    {
+      "id": "E003",
+      "source_type": "B",
+      "source_title": "【演示占位】通用语料命中（非真实证据）",
+      "locator": "demo_corpus#1",
+      "as_of": "2026-06-30",
+      "caliber": "not_applicable",
+      "quote": null,
+      "url_or_path": null,
+      "retrieved_at": "2026-09-16T12:00:00"
+    },
+    {
+      "id": "E004",
+      "source_type": "B",
+      "source_title": "【演示占位】通用语料命中（非真实证据）",
+      "locator": "demo_corpus#1",
+      "as_of": "2026-06-30",
+      "caliber": "not_applicable",
+      "quote": null,
+      "url_or_path": null,
+      "retrieved_at": "2026-09-16T12:00:00"
+    }
+  ],
+  "conduction": [],
+  "quant_results": [],
+  "failed_checks": [
+    "参数校准完备：1 条路径因未校准拒绝计算（回退目标 S2——骨架期记录不实际回退，如实进报告）",
+    "反方证据吸收：counter_views 为空——反方证据为强制采集项（回退目标 S3；骨架期如实声明）",
+    "closure: 传导结论全为利空且无对冲/受益环节说明（守恒检验失败——回退 S4）"
+  ],
+  "trace_file": "runsdoc_check\\trace.jsonl"
+}

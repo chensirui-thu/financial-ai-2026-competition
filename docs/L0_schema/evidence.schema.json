@@ -1,0 +1,195 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "L0 契约 — evidence",
+  "definitions": {
+    "Evidence": {
+      "$defs": {
+        "EvidenceLevel": {
+          "description": "证据分级。级别判定标准由 knowledge/corpus/index.csv 规范（模块1）执行，\nL0 只承运。",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ],
+          "title": "EvidenceLevel",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "证据条目：一条可核验的证据。S3 产出，全链以 E-id 引用。\n\n页码锚点 locator 是\"引用可核验\"的最小单位，缺失即空话；\n数值口径 caliber 必填（无口径概念填 not_applicable）——\n口径混用是量化错误第一大来源，必须在结构层强制。",
+      "properties": {
+        "id": {
+          "description": "证据号，E 前缀递增（如 E001）",
+          "pattern": "E[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "source_type": {
+          "$ref": "#/$defs/EvidenceLevel",
+          "description": "证据分级：A 一手 / B 二手 / C 三手（判定标准在 corpus/index.csv 规范）"
+        },
+        "source_title": {
+          "description": "来源名（公告标题/报告名/文件名）",
+          "title": "Source Title",
+          "type": "string"
+        },
+        "locator": {
+          "description": "页码锚点：文件名#页码（如 annual_2025.pdf#37）",
+          "title": "Locator",
+          "type": "string"
+        },
+        "as_of": {
+          "description": "数据时效：数据截止日，非采集日",
+          "format": "date",
+          "title": "As Of",
+          "type": "string"
+        },
+        "caliber": {
+          "description": "口径声明（如 营业成本口径/名义产能）；无口径概念填 not_applicable",
+          "title": "Caliber",
+          "type": "string"
+        },
+        "quote": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "原文摘录，factcheck 数字核对锚点；A 级必填规则在 L6（§10-1 待拍板）",
+          "title": "Quote"
+        },
+        "url_or_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "在线路径或冻结语料库内路径",
+          "title": "Url Or Path"
+        },
+        "retrieved_at": {
+          "description": "采集时间（trace 留痕用；显式传入，不取隐式当前时间）",
+          "format": "date-time",
+          "title": "Retrieved At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "source_type",
+        "source_title",
+        "locator",
+        "as_of",
+        "caliber",
+        "retrieved_at"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "EvidenceRequest": {
+      "$defs": {
+        "EvidenceLevel": {
+          "description": "证据分级。级别判定标准由 knowledge/corpus/index.csv 规范（模块1）执行，\nL0 只承运。",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ],
+          "title": "EvidenceLevel",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "description": "证据需求单：S2 检查参数校准状态后发出的待采集清单条目，S3 消费。\n\nfilled_by 为空 → S3 出口自动转 DataGap（该转换是状态逻辑，不在本层）。",
+      "properties": {
+        "id": {
+          "description": "需求单号，ER 前缀递增（如 ER001）",
+          "pattern": "ER[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "what": {
+          "description": "要什么数据/什么口径（如：硅料→硅片成本占比，营业成本口径）",
+          "title": "What",
+          "type": "string"
+        },
+        "why": {
+          "description": "挂哪个参数/哪步要用（如：edge cost_share 校准，S5 敏感性）",
+          "title": "Why",
+          "type": "string"
+        },
+        "min_level": {
+          "$ref": "#/$defs/EvidenceLevel",
+          "description": "最低可接受证据级别（关键系数 A，辅助可 B）"
+        },
+        "filled_by": {
+          "description": "满足本需求的 Evidence id 列表；空列表表示尚未采到",
+          "items": {
+            "type": "string"
+          },
+          "title": "Filled By",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "what",
+        "why",
+        "min_level"
+      ],
+      "title": "EvidenceRequest",
+      "type": "object"
+    },
+    "DataGap": {
+      "additionalProperties": false,
+      "description": "数据缺口：S3 出口对未满足的 EvidenceRequest 的如实声明。\n\n第八章\"证据清单与数据缺口\"的必填内容来源——不是渲染时人肉补的。",
+      "properties": {
+        "id": {
+          "description": "缺口号，GAP 前缀递增（如 GAP001）",
+          "pattern": "GAP[0-9]+",
+          "title": "Id",
+          "type": "string"
+        },
+        "request_id": {
+          "description": "源自哪个 EvidenceRequest（ER 前缀 id）",
+          "pattern": "ER[0-9]+",
+          "title": "Request Id",
+          "type": "string"
+        },
+        "impact": {
+          "description": "对结论的影响（如：该系数未校准，S5 拒绝计算该路径）",
+          "title": "Impact",
+          "type": "string"
+        },
+        "workaround": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "替代处理（降级定性/区间表述/列入边界声明）；无则 None",
+          "title": "Workaround"
+        }
+      },
+      "required": [
+        "id",
+        "request_id",
+        "impact"
+      ],
+      "title": "DataGap",
+      "type": "object"
+    }
+  }
+}

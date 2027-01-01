@@ -1,0 +1,245 @@
+# ============================================================================
+# L1/chains/pv.yaml — 光伏产业链拓扑（L1 知识层 · 拓扑子层）
+# ============================================================================
+# 铁律（《架构详解与提升版.md》§3.3.1，违者打回）：
+#   1. 只放结构关系：谁是谁的投入品、替代关系、反馈边——
+#      一个系数都不放。cost_share / pass_through / 集中度数值 /
+#      产能占比等全部去 L1/params/，带证据与校准状态存放；
+#   2. 拓扑可先验建立（行业常识与公开资料），案例语料到位后只校验不重构；
+#   3. 环节 id（seg_*）是全链主键，禁止随意改名——
+#      ShockVector.target_segment / ConductionPath.path /
+#      FeedbackLoop.path / FirmImpact.exposure_segment /
+#      QuantResult.target（环节级）/ params 的 edge 键，全部引用这里的 id。
+#
+# 字段说明：
+#   position          价值链位置粗分类（upstream/midstream/downstream）
+#   pricing_mechanism 定价机制（定性描述；供 L4 提示词与 bargaining_power
+#                     判据参考。具体议价力打分在 Skill，读 config 阈值）
+#   notes             定性备注（不含系数；有数字的结论去 params/ 校准）
+#   aliases           常用别名（供 S0 事件卡环节归一化与 corpus 检索）
+#
+# 边类型（edges[].relation）：
+#   material_input         物理投入关系（主链与辅材 → 下游）
+#   substitution_candidate 替代候选（组件 BOM 内部工艺路线之争，
+#                          substitution_backlash 环的结构落点）
+#   demand_feedback        需求反噬边（终端收益率变化反向影响上游需求，
+#                          demand_backlash 环的回边）
+#   capacity_response      供给响应自环（高利润→扩产→时滞后供给过剩，
+#                          supply_backlash 环的结构落点）
+#
+# FeedbackLoop.path 使用约定：环路径允许压缩中间环节
+#   （如 [seg_wafer, seg_station, seg_wafer] 中省略 cell/module），
+#   图校验按"存在可达路径"处理，不要求逐边相邻。
+#
+# 待案例语料校验点（TODO，语料到位后核对）：
+#   - 辅材完整性：石英坩埚已含（并入石英砂）；焊带/接线盒/支架
+#     未单列，案例需要时再补节点与边
+#   - 颗粒硅是否单列环节（当前并入多晶硅 notes，取决于案例是否涉及工艺替代）
+#   - 电站是否需拆分 集中式/分布式/户用（当前合一，granularity 由案例定）
+# ============================================================================
+
+chain_id: pv
+name: 光伏产业链
+version: v0.1-topology        # 先验拓扑，未经案例语料校验
+frozen_at: null              # 案例拍板并经语料校验后填日期，此前不得当"既定事实"引用
+
+segments:
+  # ---------------- 主链：工业硅 → 硅料 → 硅片 → 电池 → 组件 → 电站 ----------------
+  - id: seg_industrialsilicon
+    name: 工业硅
+    aliases: [金属硅, 冶金级硅]
+    position: upstream
+    pricing_mechanism: 产地现货价为主（新疆/云南/四川/内蒙，电价差异导致成本分层）
+    notes: 矿热炉冶炼，能耗大户；能耗双控/限电/电价类政策的第一落点
+
+  - id: seg_polysilicon
+    name: 多晶硅
+    aliases: [硅料]
+    position: upstream
+    pricing_mechanism: 长单锁量 + 散单现货；行业报价指数（硅业分会周报）为参考锚
+    notes: 西门子法为主流（颗粒硅为替代工艺，未单列）；单位产能投资重、扩产周期长，
+           供给刚性强——供给反噬环（capacity_response）的典型发生地
+
+  - id: seg_wafer
+    name: 硅片
+    position: midstream
+    pricing_mechanism: 长单 + 代工 + 现货混合；大尺寸（182/210）有规格溢价
+    notes: 单晶占比绝对主导；环节集中度高，历史上议价地位偏强（定性；打分在
+           bargaining_power Skill，阈值在 config/thresholds.yaml）
+
+  - id: seg_cell
+    name: 电池片
+    position: midstream
+    pricing_mechanism: 周度现货报价为主，价格随组件排产节奏联动
+    notes: 技术迭代最快的环节（PERC → TOPCon/HJT/xBC）；旧产能在技术切换期
+           面临折旧与淘汰压力
+
+  - id: seg_module
+    name: 组件
+    position: midstream
+    pricing_mechanism: 集采招标价 + 现货；品牌与渠道分层定价
+    notes: 面向终端的品牌/渠道环节；头部厂商多向上游一体化（硅片/电池自供），
+           一体化企业的内部传导 ≠ 市场传导（FirmImpact 的 vertical_integration_hedge 消费此事实）
+
+  # ---------------- 辅材环节（组件 BOM / 电池非硅成本）----------------
+  - id: seg_quartzsand
+    name: 高纯石英砂
+    aliases: [石英砂, 石英坩埚用砂]
+    position: upstream
+    pricing_mechanism: 资源属性定价（品质分层，进口砂溢价）
+    notes: 拉棒环节石英坩埚的原料；资源稀缺环节，历史上曾因供给受限驱动硅片成本
+           （坩埚寿命与砂品位的工艺耦合，不展开，案例涉及再细化）
+
+  - id: seg_glass
+    name: 光伏玻璃
+    position: midstream
+    pricing_mechanism: 长协 + 现货；与纯碱/石英砂/天然气价格联动
+    notes: 双玻渗透率提升时单组件玻璃用量增加（结构性利好）；窑炉建设周期
+           约束供给弹性（扩产慢）
+
+  - id: seg_encapsulant
+    name: 胶膜
+    aliases: [EVA 胶膜, POE 胶膜, 封装胶膜]
+    position: midstream
+    pricing_mechanism: 随上游树脂原料（EVA 树脂 / POE 粒子）价格联动
+    notes: N 型双面组件多用 POE/EPE 共挤路线；粒子端供给弹性决定胶膜成本弹性
+
+  - id: seg_backsheet
+    name: 背板
+    position: midstream
+    pricing_mechanism: 随膜料（PVDF/PET 等）价格联动
+    notes: 双玻趋势下存在被玻璃替代的结构性压力（见 substitution_candidate 边）；
+           替代反噬环（substitution_backlash）的典型发生地
+
+  - id: seg_frame
+    name: 铝边框
+    position: midstream
+    pricing_mechanism: 铝价 + 加工费（与沪铝期货联动）
+    notes: 占组件重量大、价值占比中等；钢边框/无框化为替代方向（未单列边，
+           案例涉及时补）
+
+  - id: seg_silverpaste
+    name: 金属化浆料
+    aliases: [银浆, 正面银浆, 背面银浆]
+    position: midstream
+    pricing_mechanism: 银价 + 加工费；国产化程度已较高
+    notes: 电池非硅成本的大头；银耗下降（少银化/铜电镀）是长期降本主线——
+           单位耗银数值在 params/ 校准，此处只记结构事实
+
+  # ---------------- 下游与配套 ----------------
+  - id: seg_inverter
+    name: 逆变器
+    position: downstream
+    pricing_mechanism: 竞价招标为主，与组件招标节奏联动
+    notes: 电站 BOM 配套环节；功率器件（IGBT/SiC）供给影响交付（未展开子环节）
+
+  - id: seg_station
+    name: 电站
+    aliases: [终端应用, 集中式电站, 分布式电站]
+    position: downstream
+    pricing_mechanism: 度电成本（LCOE）驱动投资决策；电价/补贴/并网政策直接作用
+    notes: 全链需求锚——装机收益率（IRR）决定链上各环节景气度；融资成本敏感。
+           demand_backlash 环（电站 IRR 恶化 → 反向压缩全链需求）的起点
+
+edges:
+  # ---------------- 主链物理投入 ----------------
+  - from: seg_industrialsilicon
+    to: seg_polysilicon
+    relation: material_input
+    note: 西门子法还原工序直接原料；工业硅价直接进入硅料现金成本
+
+  - from: seg_polysilicon
+    to: seg_wafer
+    relation: material_input
+    note: 拉棒环节核心原料
+
+  - from: seg_wafer
+    to: seg_cell
+    relation: material_input
+    note: 制绒/扩散/镀膜等工序以硅片为基材
+
+  - from: seg_cell
+    to: seg_module
+    relation: material_input
+    note: 电池片为组件核心成本项（占比数值在 params/ 校准，此处不写）
+
+  - from: seg_module
+    to: seg_station
+    relation: material_input
+    note: 组件占电站系统成本最大头（占比数值在 params/ 校准，此处不写）
+
+  # ---------------- 辅材投入 ----------------
+  - from: seg_quartzsand
+    to: seg_wafer
+    relation: material_input
+    note: 石英坩埚为拉棒耗材，砂→坩埚→拉棒的资源约束链
+
+  - from: seg_glass
+    to: seg_module
+    relation: material_input
+    note: 盖板/背板玻璃
+
+  - from: seg_encapsulant
+    to: seg_module
+    relation: material_input
+    note: 封装层
+
+  - from: seg_backsheet
+    to: seg_module
+    relation: material_input
+    note: 单玻组件背侧封装
+
+  - from: seg_frame
+    to: seg_module
+    relation: material_input
+    note: 边框结构件
+
+  - from: seg_silverpaste
+    to: seg_cell
+    relation: material_input
+    note: 栅线金属化（电池非硅成本大头）
+
+  - from: seg_inverter
+    to: seg_station
+    relation: material_input
+    note: 功率变换配套
+
+  # ---------------- 替代候选（BOM 工艺路线之争）----------------
+  - from: seg_backsheet
+    to: seg_glass
+    relation: substitution_candidate
+    note: 双玻组件渗透率提升时，背板用量被第二块玻璃替代；
+          substitution_backlash 环的结构落点
+
+  # ---------------- 反馈边（经济反馈，非物理投入）----------------
+  - from: seg_station
+    to: seg_module
+    relation: demand_feedback
+    note: 电站 IRR 恶化 → 装机/排产下调 → 组件需求反噬；
+          demand_backlash 环的回边
+
+  - from: seg_polysilicon
+    to: seg_polysilicon
+    relation: capacity_response
+    note: 高价格/高利润 → 扩产决策 → 时滞后供给释放 → 价格回落；
+          supply_backlash 环的结构落点（自环，时滞档位见 L0 Horizon 枚举）
+
+# ---------------- 企业层（Company）：代表企业与其环节暴露 ----------------
+# 结构层纪律同拓扑：只记"谁在哪几个环节经营"（结构关系），零系数——
+# 财务指标（资产负债率等）在 params/ 的 firms 子层，带证据与校准状态。
+# 企业为"代表企业"（披露充分、主业清晰、语料可锚定），非全样本；
+# 按案例需要扩充（新企业 = 加一条，代码零改）。
+# 消费方：S4 层级维（环节结论 → 企业方向性影响）→ 报告第五章。
+companies:
+  - id: firm_daqo
+    name: 大全能源
+    exposure: [seg_polysilicon]
+    notes: 高纯多晶硅专业化制造商（N 型硅料主力供应商）；单一环节暴露，方向弹性大
+  - id: firm_tongwei
+    name: 通威股份
+    exposure: [seg_polysilicon, seg_cell]
+    notes: 硅料与电池片双环节一体化布局——内部传导≠市场传导的典型样本
+  - id: firm_longi
+    name: 隆基绿能
+    exposure: [seg_wafer, seg_module]
+    notes: 硅片与组件一体化龙头；下游双环节暴露，成本传导承压侧

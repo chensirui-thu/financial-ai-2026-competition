@@ -1,0 +1,1737 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "L0 契约 — report",
+  "definitions": {
+    "Chapter": {
+      "$defs": {
+        "Claim": {
+          "additionalProperties": false,
+          "description": "陈述单元：全链每条结论性输出的最小载体。\n\n三标（claim_type）从 S0 开始就是字段——S6 才能自动断言\n\"存在未标注陈述=不合规\"，而不是靠人检查。",
+          "properties": {
+            "id": {
+              "description": "陈述号，CL 前缀递增（如 CL001）",
+              "pattern": "CL[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "text": {
+              "description": "陈述文本",
+              "title": "Text",
+              "type": "string"
+            },
+            "claim_type": {
+              "$ref": "#/$defs/ClaimType",
+              "description": "三标：fact 事实 / inference 推论 / opinion 观点"
+            },
+            "evidence_ids": {
+              "description": "引用的证据 E-id 列表；是否允许为空按 claim_type 分规则（L6 断言）",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "step": {
+              "description": "产生于哪步（S0…S7）",
+              "title": "Step",
+              "type": "string"
+            },
+            "confidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Confidence"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "推论/观点的置信度；事实可不填"
+            },
+            "method_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "方法/判据出处（如 skill:pass_through、Q001、CP003）。inference 类 Claim 靠它避免退化为 LLM 拍脑袋；关联结构（QuantResult/ConductionPath）已可追溯时可留空，L6 裁决",
+              "title": "Method Ref"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "claim_type",
+            "evidence_ids",
+            "step"
+          ],
+          "title": "Claim",
+          "type": "object"
+        },
+        "ClaimType": {
+          "description": "三标类型。全链每条 Claim 必带 claim_type。\n\n\"fact 必须挂证据、inference 必须挂方法/判据\"的强制校验在 L6 断言实现，\nL0 只保证字段存在。",
+          "enum": [
+            "fact",
+            "inference",
+            "opinion"
+          ],
+          "title": "ClaimType",
+          "type": "string"
+        },
+        "Confidence": {
+          "description": "置信度。ShockVector / QuantResult / Report 核心结论使用。\n\n与 event.certainty 的映射规则在 skills/shock_transform 与 L1 配置，不在 L0。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "CounterView": {
+          "additionalProperties": false,
+          "description": "反方观点：与正方 Claim 一一关联，第六章\"反方观点与风险\"的数据来源。\n\n反方也须有证据（S3 强制采集）——无证据的反方观点不成立，\n故 evidence_ids 结构上即要求非空（这是设计稿明确写死的约束）。\ndisposition 三态对应 S6 集中终审\"反方证据吸收\"校验项。",
+          "properties": {
+            "claim_id": {
+              "description": "关联的正方 Claim（CL 前缀 id）",
+              "pattern": "CL[0-9]+",
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "view": {
+              "description": "反方陈述",
+              "title": "View",
+              "type": "string"
+            },
+            "evidence_ids": {
+              "description": "反方证据 E-id，至少一条（S3 强制采集）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "disposition": {
+              "description": "处理结果：absorbed 已吸收进结论 / rejected_with_reason 有理由驳回 / open 保留分歧并列展示（不选边）",
+              "enum": [
+                "absorbed",
+                "rejected_with_reason",
+                "open"
+              ],
+              "title": "Disposition",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim_id",
+            "view",
+            "evidence_ids",
+            "disposition"
+          ],
+          "title": "CounterView",
+          "type": "object"
+        },
+        "DataGap": {
+          "additionalProperties": false,
+          "description": "数据缺口：S3 出口对未满足的 EvidenceRequest 的如实声明。\n\n第八章\"证据清单与数据缺口\"的必填内容来源——不是渲染时人肉补的。",
+          "properties": {
+            "id": {
+              "description": "缺口号，GAP 前缀递增（如 GAP001）",
+              "pattern": "GAP[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "request_id": {
+              "description": "源自哪个 EvidenceRequest（ER 前缀 id）",
+              "pattern": "ER[0-9]+",
+              "title": "Request Id",
+              "type": "string"
+            },
+            "impact": {
+              "description": "对结论的影响（如：该系数未校准，S5 拒绝计算该路径）",
+              "title": "Impact",
+              "type": "string"
+            },
+            "workaround": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "替代处理（降级定性/区间表述/列入边界声明）；无则 None",
+              "title": "Workaround"
+            }
+          },
+          "required": [
+            "id",
+            "request_id",
+            "impact"
+          ],
+          "title": "DataGap",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "章节：八章结构的单章。\n\nclaims 必须每条带三标（Claim 结构保证）；第六章 counter_views\n强制非空、第八章 data_gaps 强制非空或显式\"无缺口\"声明——\n这两条是 S7 出口断言，L0 不重复实现。",
+      "properties": {
+        "no": {
+          "description": "章号 1-8",
+          "maximum": 8,
+          "minimum": 1,
+          "title": "No",
+          "type": "integer"
+        },
+        "title": {
+          "description": "章节标题（固定八章名，见 CHAPTER_TITLES）",
+          "title": "Title",
+          "type": "string"
+        },
+        "claims": {
+          "description": "本章陈述（每条自带三标与证据引用）",
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "title": "Claims",
+          "type": "array"
+        },
+        "counter_views": {
+          "description": "反方观点（第六章强制非空——S7 断言）",
+          "items": {
+            "$ref": "#/$defs/CounterView"
+          },
+          "title": "Counter Views",
+          "type": "array"
+        },
+        "data_gaps": {
+          "description": "数据缺口（第八章强制非空或显式无缺口声明——S7 断言）",
+          "items": {
+            "$ref": "#/$defs/DataGap"
+          },
+          "title": "Data Gaps",
+          "type": "array"
+        }
+      },
+      "required": [
+        "no",
+        "title",
+        "claims"
+      ],
+      "title": "Chapter",
+      "type": "object"
+    },
+    "Report": {
+      "$defs": {
+        "Chapter": {
+          "additionalProperties": false,
+          "description": "章节：八章结构的单章。\n\nclaims 必须每条带三标（Claim 结构保证）；第六章 counter_views\n强制非空、第八章 data_gaps 强制非空或显式\"无缺口\"声明——\n这两条是 S7 出口断言，L0 不重复实现。",
+          "properties": {
+            "no": {
+              "description": "章号 1-8",
+              "maximum": 8,
+              "minimum": 1,
+              "title": "No",
+              "type": "integer"
+            },
+            "title": {
+              "description": "章节标题（固定八章名，见 CHAPTER_TITLES）",
+              "title": "Title",
+              "type": "string"
+            },
+            "claims": {
+              "description": "本章陈述（每条自带三标与证据引用）",
+              "items": {
+                "$ref": "#/$defs/Claim"
+              },
+              "title": "Claims",
+              "type": "array"
+            },
+            "counter_views": {
+              "description": "反方观点（第六章强制非空——S7 断言）",
+              "items": {
+                "$ref": "#/$defs/CounterView"
+              },
+              "title": "Counter Views",
+              "type": "array"
+            },
+            "data_gaps": {
+              "description": "数据缺口（第八章强制非空或显式无缺口声明——S7 断言）",
+              "items": {
+                "$ref": "#/$defs/DataGap"
+              },
+              "title": "Data Gaps",
+              "type": "array"
+            }
+          },
+          "required": [
+            "no",
+            "title",
+            "claims"
+          ],
+          "title": "Chapter",
+          "type": "object"
+        },
+        "Claim": {
+          "additionalProperties": false,
+          "description": "陈述单元：全链每条结论性输出的最小载体。\n\n三标（claim_type）从 S0 开始就是字段——S6 才能自动断言\n\"存在未标注陈述=不合规\"，而不是靠人检查。",
+          "properties": {
+            "id": {
+              "description": "陈述号，CL 前缀递增（如 CL001）",
+              "pattern": "CL[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "text": {
+              "description": "陈述文本",
+              "title": "Text",
+              "type": "string"
+            },
+            "claim_type": {
+              "$ref": "#/$defs/ClaimType",
+              "description": "三标：fact 事实 / inference 推论 / opinion 观点"
+            },
+            "evidence_ids": {
+              "description": "引用的证据 E-id 列表；是否允许为空按 claim_type 分规则（L6 断言）",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "step": {
+              "description": "产生于哪步（S0…S7）",
+              "title": "Step",
+              "type": "string"
+            },
+            "confidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Confidence"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "推论/观点的置信度；事实可不填"
+            },
+            "method_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "方法/判据出处（如 skill:pass_through、Q001、CP003）。inference 类 Claim 靠它避免退化为 LLM 拍脑袋；关联结构（QuantResult/ConductionPath）已可追溯时可留空，L6 裁决",
+              "title": "Method Ref"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "claim_type",
+            "evidence_ids",
+            "step"
+          ],
+          "title": "Claim",
+          "type": "object"
+        },
+        "ClaimType": {
+          "description": "三标类型。全链每条 Claim 必带 claim_type。\n\n\"fact 必须挂证据、inference 必须挂方法/判据\"的强制校验在 L6 断言实现，\nL0 只保证字段存在。",
+          "enum": [
+            "fact",
+            "inference",
+            "opinion"
+          ],
+          "title": "ClaimType",
+          "type": "string"
+        },
+        "Confidence": {
+          "description": "置信度。ShockVector / QuantResult / Report 核心结论使用。\n\n与 event.certainty 的映射规则在 skills/shock_transform 与 L1 配置，不在 L0。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "CounterView": {
+          "additionalProperties": false,
+          "description": "反方观点：与正方 Claim 一一关联，第六章\"反方观点与风险\"的数据来源。\n\n反方也须有证据（S3 强制采集）——无证据的反方观点不成立，\n故 evidence_ids 结构上即要求非空（这是设计稿明确写死的约束）。\ndisposition 三态对应 S6 集中终审\"反方证据吸收\"校验项。",
+          "properties": {
+            "claim_id": {
+              "description": "关联的正方 Claim（CL 前缀 id）",
+              "pattern": "CL[0-9]+",
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "view": {
+              "description": "反方陈述",
+              "title": "View",
+              "type": "string"
+            },
+            "evidence_ids": {
+              "description": "反方证据 E-id，至少一条（S3 强制采集）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "disposition": {
+              "description": "处理结果：absorbed 已吸收进结论 / rejected_with_reason 有理由驳回 / open 保留分歧并列展示（不选边）",
+              "enum": [
+                "absorbed",
+                "rejected_with_reason",
+                "open"
+              ],
+              "title": "Disposition",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim_id",
+            "view",
+            "evidence_ids",
+            "disposition"
+          ],
+          "title": "CounterView",
+          "type": "object"
+        },
+        "DataGap": {
+          "additionalProperties": false,
+          "description": "数据缺口：S3 出口对未满足的 EvidenceRequest 的如实声明。\n\n第八章\"证据清单与数据缺口\"的必填内容来源——不是渲染时人肉补的。",
+          "properties": {
+            "id": {
+              "description": "缺口号，GAP 前缀递增（如 GAP001）",
+              "pattern": "GAP[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "request_id": {
+              "description": "源自哪个 EvidenceRequest（ER 前缀 id）",
+              "pattern": "ER[0-9]+",
+              "title": "Request Id",
+              "type": "string"
+            },
+            "impact": {
+              "description": "对结论的影响（如：该系数未校准，S5 拒绝计算该路径）",
+              "title": "Impact",
+              "type": "string"
+            },
+            "workaround": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "替代处理（降级定性/区间表述/列入边界声明）；无则 None",
+              "title": "Workaround"
+            }
+          },
+          "required": [
+            "id",
+            "request_id",
+            "impact"
+          ],
+          "title": "DataGap",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "报告本体：S7 组装的八章结构，renderer 的唯一输入。\n\nchapters 数量=8 且章号不重不漏是结构级约束（契约冻结的一部分）；\n各章内容合规性（反方非空等）是 S7 出口断言的活。",
+      "properties": {
+        "event_id": {
+          "description": "源事件 EV 前缀 id",
+          "pattern": "EV[0-9]+",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "title": {
+          "description": "报告标题",
+          "title": "Title",
+          "type": "string"
+        },
+        "overall_conclusion": {
+          "description": "核心结论（含置信度声明）",
+          "title": "Overall Conclusion",
+          "type": "string"
+        },
+        "chapters": {
+          "description": "八章，数量=8、章号 1-8 不重不漏",
+          "items": {
+            "$ref": "#/$defs/Chapter"
+          },
+          "title": "Chapters",
+          "type": "array"
+        },
+        "generated_at": {
+          "description": "生成时间（显式传入，不取隐式当前时间）",
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "title",
+        "overall_conclusion",
+        "chapters",
+        "generated_at"
+      ],
+      "title": "Report",
+      "type": "object"
+    },
+    "ReportBundle": {
+      "$defs": {
+        "AnalysisLevel": {
+          "description": "分析层级（三维之\"层级\"）。S4 产出。",
+          "enum": [
+            "segment",
+            "firm"
+          ],
+          "title": "AnalysisLevel",
+          "type": "string"
+        },
+        "Baseline": {
+          "additionalProperties": false,
+          "description": "反事实基准：无此冲击、其他条件不变的对照场景。\n\n没有 baseline，\"影响多大\"无从谈起；历史类比（method=analogy）本质上\n就是构造对照组——construction 字段描述可比事件。",
+          "properties": {
+            "description": {
+              "description": "基准场景描述（如：无此冲击，2026H2 硅料价格维持 Q1 均值）",
+              "title": "Description",
+              "type": "string"
+            },
+            "construction": {
+              "description": "构造方法（历史均值 / 趋势外推 / 类比对照）",
+              "title": "Construction",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "基准值（有的话；纯定性对照可为 None）",
+              "title": "Value"
+            },
+            "value_unit": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "基准值单位",
+              "title": "Value Unit"
+            },
+            "evidence_ids": {
+              "description": "构造依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "description",
+            "construction",
+            "evidence_ids"
+          ],
+          "title": "Baseline",
+          "type": "object"
+        },
+        "Certainty": {
+          "description": "事件确定程度。S0 产出 → S1 映射冲击置信度与区间宽度 → S7 边界声明。\n\n\"仅倡议\"类事件量化时必须给宽区间 + 低置信度，禁止按强制标准处理。",
+          "enum": [
+            "announced",
+            "effective",
+            "enforced"
+          ],
+          "title": "Certainty",
+          "type": "string"
+        },
+        "Chapter": {
+          "additionalProperties": false,
+          "description": "章节：八章结构的单章。\n\nclaims 必须每条带三标（Claim 结构保证）；第六章 counter_views\n强制非空、第八章 data_gaps 强制非空或显式\"无缺口\"声明——\n这两条是 S7 出口断言，L0 不重复实现。",
+          "properties": {
+            "no": {
+              "description": "章号 1-8",
+              "maximum": 8,
+              "minimum": 1,
+              "title": "No",
+              "type": "integer"
+            },
+            "title": {
+              "description": "章节标题（固定八章名，见 CHAPTER_TITLES）",
+              "title": "Title",
+              "type": "string"
+            },
+            "claims": {
+              "description": "本章陈述（每条自带三标与证据引用）",
+              "items": {
+                "$ref": "#/$defs/Claim"
+              },
+              "title": "Claims",
+              "type": "array"
+            },
+            "counter_views": {
+              "description": "反方观点（第六章强制非空——S7 断言）",
+              "items": {
+                "$ref": "#/$defs/CounterView"
+              },
+              "title": "Counter Views",
+              "type": "array"
+            },
+            "data_gaps": {
+              "description": "数据缺口（第八章强制非空或显式无缺口声明——S7 断言）",
+              "items": {
+                "$ref": "#/$defs/DataGap"
+              },
+              "title": "Data Gaps",
+              "type": "array"
+            }
+          },
+          "required": [
+            "no",
+            "title",
+            "claims"
+          ],
+          "title": "Chapter",
+          "type": "object"
+        },
+        "Claim": {
+          "additionalProperties": false,
+          "description": "陈述单元：全链每条结论性输出的最小载体。\n\n三标（claim_type）从 S0 开始就是字段——S6 才能自动断言\n\"存在未标注陈述=不合规\"，而不是靠人检查。",
+          "properties": {
+            "id": {
+              "description": "陈述号，CL 前缀递增（如 CL001）",
+              "pattern": "CL[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "text": {
+              "description": "陈述文本",
+              "title": "Text",
+              "type": "string"
+            },
+            "claim_type": {
+              "$ref": "#/$defs/ClaimType",
+              "description": "三标：fact 事实 / inference 推论 / opinion 观点"
+            },
+            "evidence_ids": {
+              "description": "引用的证据 E-id 列表；是否允许为空按 claim_type 分规则（L6 断言）",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "step": {
+              "description": "产生于哪步（S0…S7）",
+              "title": "Step",
+              "type": "string"
+            },
+            "confidence": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Confidence"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "推论/观点的置信度；事实可不填"
+            },
+            "method_ref": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "方法/判据出处（如 skill:pass_through、Q001、CP003）。inference 类 Claim 靠它避免退化为 LLM 拍脑袋；关联结构（QuantResult/ConductionPath）已可追溯时可留空，L6 裁决",
+              "title": "Method Ref"
+            }
+          },
+          "required": [
+            "id",
+            "text",
+            "claim_type",
+            "evidence_ids",
+            "step"
+          ],
+          "title": "Claim",
+          "type": "object"
+        },
+        "ClaimType": {
+          "description": "三标类型。全链每条 Claim 必带 claim_type。\n\n\"fact 必须挂证据、inference 必须挂方法/判据\"的强制校验在 L6 断言实现，\nL0 只保证字段存在。",
+          "enum": [
+            "fact",
+            "inference",
+            "opinion"
+          ],
+          "title": "ClaimType",
+          "type": "string"
+        },
+        "ConductionMatrix": {
+          "additionalProperties": false,
+          "description": "传导矩阵容器：一次冲击的三维展开全量结果。\n\nblock_points 引用 paths 内的 CP-id（结构级校验保证引用一致性）；\nFirmImpact 不挂在本容器——企业影响由 S4 层级维产出、S5 深化后\n直接进 Context，避免双重归属。",
+          "properties": {
+            "shock_id": {
+              "description": "源冲击 SH 前缀 id",
+              "pattern": "SH[0-9]+",
+              "title": "Shock Id",
+              "type": "string"
+            },
+            "paths": {
+              "description": "三维展开的路径集合（方向×时间×层级各维度分行）",
+              "items": {
+                "$ref": "#/$defs/ConductionPath"
+              },
+              "minItems": 1,
+              "title": "Paths",
+              "type": "array"
+            },
+            "loops": {
+              "description": "反馈环清单",
+              "items": {
+                "$ref": "#/$defs/FeedbackLoop"
+              },
+              "title": "Loops",
+              "type": "array"
+            },
+            "block_points": {
+              "description": "阻断点 CP-id 清单；v1.1 起必须与 paths[].is_blocked=True 的集合完全一致（派生冗余，双写校验）",
+              "items": {
+                "type": "string"
+              },
+              "title": "Block Points",
+              "type": "array"
+            }
+          },
+          "required": [
+            "shock_id",
+            "paths"
+          ],
+          "title": "ConductionMatrix",
+          "type": "object"
+        },
+        "ConductionPath": {
+          "additionalProperties": false,
+          "description": "传导路径：方向×时间×层级 三维展开后的单行。\n\nsign 按 horizon 分行存储——同一冲击短长期方向相反是合法数据，\n不允许用一行\"综合结论\"把它抹平。",
+          "properties": {
+            "id": {
+              "description": "路径号，CP 前缀递增（如 CP001）",
+              "title": "Id",
+              "type": "string"
+            },
+            "shock_id": {
+              "description": "源冲击 SH 前缀 id",
+              "title": "Shock Id",
+              "type": "string"
+            },
+            "path": {
+              "description": "环节序列（如 [seg_polysilicon, seg_wafer, seg_cell]，元素为 chains 拓扑环节 id）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Path",
+              "type": "array"
+            },
+            "direction": {
+              "$ref": "#/$defs/Direction",
+              "description": "cost_push 成本推动 / demand_pull 需求拉动 / substitution 替代"
+            },
+            "horizon": {
+              "$ref": "#/$defs/Horizon",
+              "description": "short 0-3月 / mid 3-18月 / long 18月+"
+            },
+            "level": {
+              "$ref": "#/$defs/AnalysisLevel",
+              "description": "segment 环节级 / firm 企业级"
+            },
+            "sign": {
+              "$ref": "#/$defs/ImpactSign",
+              "description": "对路径末端环节的影响方向（含 mixed/uncertain）"
+            },
+            "intensity": {
+              "$ref": "#/$defs/Intensity",
+              "description": "强度档位 high/mid/low（打分规则在 Skill）"
+            },
+            "intensity_basis": {
+              "description": "强度依据（引用什么判据/参数，如 bargaining_power 判据清单）",
+              "title": "Intensity Basis",
+              "type": "string"
+            },
+            "is_blocked": {
+              "description": "是否阻断点（低价环节无法转嫁等）",
+              "title": "Is Blocked",
+              "type": "boolean"
+            },
+            "block_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "阻断原因；is_blocked=False 时必须为 None",
+              "title": "Block Reason"
+            },
+            "evidence_ids": {
+              "description": "依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "claim_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "对应的推论 Claim（CL 前缀 id）",
+              "title": "Claim Id"
+            }
+          },
+          "required": [
+            "id",
+            "shock_id",
+            "path",
+            "direction",
+            "horizon",
+            "level",
+            "sign",
+            "intensity",
+            "intensity_basis",
+            "is_blocked",
+            "evidence_ids"
+          ],
+          "title": "ConductionPath",
+          "type": "object"
+        },
+        "Confidence": {
+          "description": "置信度。ShockVector / QuantResult / Report 核心结论使用。\n\n与 event.certainty 的映射规则在 skills/shock_transform 与 L1 配置，不在 L0。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Confidence",
+          "type": "string"
+        },
+        "CounterView": {
+          "additionalProperties": false,
+          "description": "反方观点：与正方 Claim 一一关联，第六章\"反方观点与风险\"的数据来源。\n\n反方也须有证据（S3 强制采集）——无证据的反方观点不成立，\n故 evidence_ids 结构上即要求非空（这是设计稿明确写死的约束）。\ndisposition 三态对应 S6 集中终审\"反方证据吸收\"校验项。",
+          "properties": {
+            "claim_id": {
+              "description": "关联的正方 Claim（CL 前缀 id）",
+              "pattern": "CL[0-9]+",
+              "title": "Claim Id",
+              "type": "string"
+            },
+            "view": {
+              "description": "反方陈述",
+              "title": "View",
+              "type": "string"
+            },
+            "evidence_ids": {
+              "description": "反方证据 E-id，至少一条（S3 强制采集）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "disposition": {
+              "description": "处理结果：absorbed 已吸收进结论 / rejected_with_reason 有理由驳回 / open 保留分歧并列展示（不选边）",
+              "enum": [
+                "absorbed",
+                "rejected_with_reason",
+                "open"
+              ],
+              "title": "Disposition",
+              "type": "string"
+            }
+          },
+          "required": [
+            "claim_id",
+            "view",
+            "evidence_ids",
+            "disposition"
+          ],
+          "title": "CounterView",
+          "type": "object"
+        },
+        "DataGap": {
+          "additionalProperties": false,
+          "description": "数据缺口：S3 出口对未满足的 EvidenceRequest 的如实声明。\n\n第八章\"证据清单与数据缺口\"的必填内容来源——不是渲染时人肉补的。",
+          "properties": {
+            "id": {
+              "description": "缺口号，GAP 前缀递增（如 GAP001）",
+              "pattern": "GAP[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "request_id": {
+              "description": "源自哪个 EvidenceRequest（ER 前缀 id）",
+              "pattern": "ER[0-9]+",
+              "title": "Request Id",
+              "type": "string"
+            },
+            "impact": {
+              "description": "对结论的影响（如：该系数未校准，S5 拒绝计算该路径）",
+              "title": "Impact",
+              "type": "string"
+            },
+            "workaround": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "替代处理（降级定性/区间表述/列入边界声明）；无则 None",
+              "title": "Workaround"
+            }
+          },
+          "required": [
+            "id",
+            "request_id",
+            "impact"
+          ],
+          "title": "DataGap",
+          "type": "object"
+        },
+        "Direction": {
+          "description": "传导方向（三维之\"方向\"）。S4 产出。",
+          "enum": [
+            "cost_push",
+            "demand_pull",
+            "substitution"
+          ],
+          "title": "Direction",
+          "type": "string"
+        },
+        "EventCard": {
+          "additionalProperties": false,
+          "description": "事件卡：S0 产出，自然语言→结构化事件卡，全链的输入源头。\n\ncertainty 与 reversibility 直接喂 S1 置信度规则与 S7 边界声明——\n\"已强制生效\"的政策可以给窄区间，\"仅倡议\"必须宽区间+低置信度。",
+          "properties": {
+            "id": {
+              "description": "事件号，EV 前缀递增（如 EV001）",
+              "pattern": "EV[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "title": {
+              "description": "事件标题",
+              "title": "Title",
+              "type": "string"
+            },
+            "event_type": {
+              "description": "事件类型（政策发布/价格变动/产能变动/技术突破/自然灾害…开放词表，§10-3 待拍板）",
+              "title": "Event Type",
+              "type": "string"
+            },
+            "description": {
+              "description": "事件描述（原话摘录+背景）",
+              "title": "Description",
+              "type": "string"
+            },
+            "occurred_at": {
+              "description": "事件时点",
+              "format": "date",
+              "title": "Occurred At",
+              "type": "string"
+            },
+            "announced_at": {
+              "description": "公告时点（与 occurred 可不同：预告→落地）",
+              "format": "date",
+              "title": "Announced At",
+              "type": "string"
+            },
+            "domain": {
+              "description": "所属产业域（如 pv，对应 knowledge/chains/<domain>.yaml）",
+              "title": "Domain",
+              "type": "string"
+            },
+            "scope": {
+              "description": "波及范围（全国/区域/单一企业，开放词表）",
+              "title": "Scope",
+              "type": "string"
+            },
+            "certainty": {
+              "$ref": "#/$defs/Certainty",
+              "description": "announced 已公告 / effective 已生效 / enforced 强制执行"
+            },
+            "reversibility": {
+              "$ref": "#/$defs/Reversibility",
+              "description": "可逆性：high / mid / low"
+            },
+            "source_ids": {
+              "description": "事件本身的来源证据 E-id 列表；v1.1 起至少一条（全链源头禁止零证据）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Source Ids",
+              "type": "array"
+            },
+            "key_numbers": {
+              "description": "事件携带的关键数值",
+              "items": {
+                "$ref": "#/$defs/EventNumber"
+              },
+              "title": "Key Numbers",
+              "type": "array"
+            },
+            "parse_claims": {
+              "description": "S0 解析产出的陈述（全部标 fact）",
+              "items": {
+                "$ref": "#/$defs/Claim"
+              },
+              "title": "Parse Claims",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "event_type",
+            "description",
+            "occurred_at",
+            "announced_at",
+            "domain",
+            "scope",
+            "certainty",
+            "reversibility",
+            "source_ids"
+          ],
+          "title": "EventCard",
+          "type": "object"
+        },
+        "EventNumber": {
+          "additionalProperties": false,
+          "description": "事件携带的关键数值：S1 冲击量化三条转换路径的起步原料。\n\n数字禁止无出处：evidence_id 必填——数字的合法性由结构保证，\n不由模型自觉保证（\"LLM 输出的数字一律不采信\"的教训落点）。",
+          "properties": {
+            "label": {
+              "description": "数值含义（如：电价上浮幅度）",
+              "title": "Label",
+              "type": "string"
+            },
+            "value": {
+              "description": "数值",
+              "title": "Value",
+              "type": "number"
+            },
+            "unit": {
+              "description": "单位（% / 元/kg / GW …）",
+              "title": "Unit",
+              "type": "string"
+            },
+            "caliber": {
+              "description": "口径：相对什么基准、什么范围（无口径概念填 not_applicable）",
+              "title": "Caliber",
+              "type": "string"
+            },
+            "evidence_id": {
+              "description": "数字出处，E 前缀证据 id，禁止无出处的数字",
+              "title": "Evidence Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "value",
+            "unit",
+            "caliber",
+            "evidence_id"
+          ],
+          "title": "EventNumber",
+          "type": "object"
+        },
+        "Evidence": {
+          "additionalProperties": false,
+          "description": "证据条目：一条可核验的证据。S3 产出，全链以 E-id 引用。\n\n页码锚点 locator 是\"引用可核验\"的最小单位，缺失即空话；\n数值口径 caliber 必填（无口径概念填 not_applicable）——\n口径混用是量化错误第一大来源，必须在结构层强制。",
+          "properties": {
+            "id": {
+              "description": "证据号，E 前缀递增（如 E001）",
+              "pattern": "E[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "source_type": {
+              "$ref": "#/$defs/EvidenceLevel",
+              "description": "证据分级：A 一手 / B 二手 / C 三手（判定标准在 corpus/index.csv 规范）"
+            },
+            "source_title": {
+              "description": "来源名（公告标题/报告名/文件名）",
+              "title": "Source Title",
+              "type": "string"
+            },
+            "locator": {
+              "description": "页码锚点：文件名#页码（如 annual_2025.pdf#37）",
+              "title": "Locator",
+              "type": "string"
+            },
+            "as_of": {
+              "description": "数据时效：数据截止日，非采集日",
+              "format": "date",
+              "title": "As Of",
+              "type": "string"
+            },
+            "caliber": {
+              "description": "口径声明（如 营业成本口径/名义产能）；无口径概念填 not_applicable",
+              "title": "Caliber",
+              "type": "string"
+            },
+            "quote": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "原文摘录，factcheck 数字核对锚点；A 级必填规则在 L6（§10-1 待拍板）",
+              "title": "Quote"
+            },
+            "url_or_path": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "在线路径或冻结语料库内路径",
+              "title": "Url Or Path"
+            },
+            "retrieved_at": {
+              "description": "采集时间（trace 留痕用；显式传入，不取隐式当前时间）",
+              "format": "date-time",
+              "title": "Retrieved At",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "source_type",
+            "source_title",
+            "locator",
+            "as_of",
+            "caliber",
+            "retrieved_at"
+          ],
+          "title": "Evidence",
+          "type": "object"
+        },
+        "EvidenceLevel": {
+          "description": "证据分级。级别判定标准由 knowledge/corpus/index.csv 规范（模块1）执行，\nL0 只承运。",
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ],
+          "title": "EvidenceLevel",
+          "type": "string"
+        },
+        "FeedbackLoop": {
+          "additionalProperties": false,
+          "description": "反馈环：需求反噬 / 供给反噬 / 替代反噬，找自我瓦解条件（缺陷①的解法）。\n\npath 含回边（序列首尾相接成环），与 ConductionPath 的单向无环约束互补。\nv1.1：闭合性从 docstring 承诺升级为结构校验（path[0] == path[-1]）。",
+          "properties": {
+            "id": {
+              "description": "反馈环号，FB 前缀递增（如 FB001）",
+              "pattern": "FB[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "loop_type": {
+              "$ref": "#/$defs/FeedbackType",
+              "description": "demand_backlash / supply_backlash / substitution_backlash"
+            },
+            "path": {
+              "description": "环节序列（含回边，如 [seg_wafer, seg_station, seg_wafer]，首尾衔接成环）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 2,
+              "title": "Path",
+              "type": "array"
+            },
+            "trigger_condition": {
+              "description": "触发条件（如：组件价格涨幅超过终端可承受阈值）",
+              "title": "Trigger Condition",
+              "type": "string"
+            },
+            "time_lag": {
+              "$ref": "#/$defs/Horizon",
+              "description": "预计时滞档位"
+            },
+            "strength": {
+              "$ref": "#/$defs/Intensity",
+              "description": "环强度 high/mid/low"
+            },
+            "self_dissolving": {
+              "description": "是否自我瓦解条件（True=该受益结论可能被本环瓦解）",
+              "title": "Self Dissolving",
+              "type": "boolean"
+            },
+            "evidence_ids": {
+              "description": "依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "loop_type",
+            "path",
+            "trigger_condition",
+            "time_lag",
+            "strength",
+            "self_dissolving",
+            "evidence_ids"
+          ],
+          "title": "FeedbackLoop",
+          "type": "object"
+        },
+        "FeedbackType": {
+          "description": "反馈环类型。skills/feedback_loop 三条环，S4 产出。",
+          "enum": [
+            "demand_backlash",
+            "supply_backlash",
+            "substitution_backlash"
+          ],
+          "title": "FeedbackType",
+          "type": "string"
+        },
+        "Horizon": {
+          "description": "时间层（三维之\"时间\"）。切分与 skills/horizon_layer 一致。\n\n若调整分界月数，只改此处 zh 注释与 L1 配置，不动结构。\n同一冲击在不同 horizon 允许方向相反——这是合法数据，禁止抹平。",
+          "enum": [
+            "short",
+            "mid",
+            "long"
+          ],
+          "title": "Horizon",
+          "type": "string"
+        },
+        "ImpactSign": {
+          "description": "影响方向。ConductionPath / FirmImpact 使用。",
+          "enum": [
+            "positive",
+            "negative",
+            "mixed",
+            "uncertain"
+          ],
+          "title": "ImpactSign",
+          "type": "string"
+        },
+        "Intensity": {
+          "description": "影响/环强度档位。规则化打分在 Skill（读 L1 阈值），此处只承运档位。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Intensity",
+          "type": "string"
+        },
+        "ParamStatus": {
+          "description": "参数校准状态。knowledge/params/ 与 ParamUsage 共用。\n\n铁律：UNCALIBRATED 被 S5 调用时拒绝计算并报错——\n该判断在 tools/chain_query 查询入口与 L6 断言实现，不在此处。",
+          "enum": [
+            "calibrated",
+            "prior_uncalibrated",
+            "uncalibrated"
+          ],
+          "title": "ParamStatus",
+          "type": "string"
+        },
+        "ParamUsage": {
+          "additionalProperties": false,
+          "description": "参数快照：S5 取用参数那一刻的定格。\n\n为什么是快照而不是引用：S6\"参数校准完备\"校验要检查\"S5 用的时候是什么状态\"。\n引用 live 对象会因事后校准而失真；快照让 trace 与复现成立——\nparams 事后变了不影响既有测算的追溯。",
+          "properties": {
+            "param_key": {
+              "description": "参数名（如 edge:seg_polysilicon->seg_wafer.cost_share，对应 knowledge/params 键）",
+              "title": "Param Key",
+              "type": "string"
+            },
+            "value": {
+              "description": "本次取值",
+              "title": "Value",
+              "type": "number"
+            },
+            "status": {
+              "$ref": "#/$defs/ParamStatus",
+              "description": "使用时的校准状态快照（calibrated / prior_uncalibrated / uncalibrated）"
+            },
+            "evidence_ids": {
+              "description": "该值的证据，E 前缀 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "as_of": {
+              "description": "参数时点（数据截止日）",
+              "format": "date",
+              "title": "As Of",
+              "type": "string"
+            }
+          },
+          "required": [
+            "param_key",
+            "value",
+            "status",
+            "evidence_ids",
+            "as_of"
+          ],
+          "title": "ParamUsage",
+          "type": "object"
+        },
+        "QuantMethod": {
+          "description": "测算方法（S5）。MVP 必保 SENSITIVITY / SCENARIO / FINANCIAL_CHECK。",
+          "enum": [
+            "sensitivity",
+            "scenario",
+            "elasticity",
+            "analogy",
+            "financial_check"
+          ],
+          "title": "QuantMethod",
+          "type": "string"
+        },
+        "QuantResult": {
+          "additionalProperties": false,
+          "description": "测算结果：所有数字来自 Skill 纯函数，LLM 输出数字一律不采信。\n\nparams_used 是关键审计结构——\"这个数字用了哪些参数、参数当时什么状态\"\n由它变得可审计；S7 第四章\"方法局限\"直接消费 limitations。",
+          "properties": {
+            "id": {
+              "description": "测算号，Q 前缀递增（如 Q001）",
+              "pattern": "Q[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "target": {
+              "description": "测算对象（环节 id 或 firm_id）",
+              "title": "Target",
+              "type": "string"
+            },
+            "metric": {
+              "description": "指标（毛利率变动幅度 / 净利影响 / 产能利用率 …）",
+              "title": "Metric",
+              "type": "string"
+            },
+            "method": {
+              "$ref": "#/$defs/QuantMethod",
+              "description": "sensitivity 敏感性 / scenario 情景 / elasticity 弹性 / analogy 类比 / financial_check 财务验证"
+            },
+            "formula": {
+              "description": "公式文本（如 Δ毛利率 = -cost_share × Δ价格 × (1-pass_through)）",
+              "title": "Formula",
+              "type": "string"
+            },
+            "params_used": {
+              "description": "参数快照列表，至少一条（无参数的测算也要快照常量假设）",
+              "items": {
+                "$ref": "#/$defs/ParamUsage"
+              },
+              "minItems": 1,
+              "title": "Params Used",
+              "type": "array"
+            },
+            "result_low": {
+              "description": "结果区间下限",
+              "title": "Result Low",
+              "type": "number"
+            },
+            "result_high": {
+              "description": "结果区间上限（单点结果 low=high）",
+              "title": "Result High",
+              "type": "number"
+            },
+            "result_unit": {
+              "description": "结果单位（pp / % / 亿元 …）",
+              "title": "Result Unit",
+              "type": "string"
+            },
+            "baseline": {
+              "$ref": "#/$defs/Baseline",
+              "description": "反事实基准（必填）"
+            },
+            "horizon": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Horizon"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "适用时间层（不分层的测算可为 None）"
+            },
+            "limitations": {
+              "description": "方法局限，至少一条（第四章'方法局限'必填内容——没有局限的方法不存在）",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Limitations",
+              "type": "array"
+            },
+            "evidence_ids": {
+              "description": "依据，E 前缀证据 id 列表",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "target",
+            "metric",
+            "method",
+            "formula",
+            "params_used",
+            "result_low",
+            "result_high",
+            "result_unit",
+            "baseline",
+            "limitations",
+            "evidence_ids"
+          ],
+          "title": "QuantResult",
+          "type": "object"
+        },
+        "Report": {
+          "additionalProperties": false,
+          "description": "报告本体：S7 组装的八章结构，renderer 的唯一输入。\n\nchapters 数量=8 且章号不重不漏是结构级约束（契约冻结的一部分）；\n各章内容合规性（反方非空等）是 S7 出口断言的活。",
+          "properties": {
+            "event_id": {
+              "description": "源事件 EV 前缀 id",
+              "pattern": "EV[0-9]+",
+              "title": "Event Id",
+              "type": "string"
+            },
+            "title": {
+              "description": "报告标题",
+              "title": "Title",
+              "type": "string"
+            },
+            "overall_conclusion": {
+              "description": "核心结论（含置信度声明）",
+              "title": "Overall Conclusion",
+              "type": "string"
+            },
+            "chapters": {
+              "description": "八章，数量=8、章号 1-8 不重不漏",
+              "items": {
+                "$ref": "#/$defs/Chapter"
+              },
+              "title": "Chapters",
+              "type": "array"
+            },
+            "generated_at": {
+              "description": "生成时间（显式传入，不取隐式当前时间）",
+              "format": "date-time",
+              "title": "Generated At",
+              "type": "string"
+            }
+          },
+          "required": [
+            "event_id",
+            "title",
+            "overall_conclusion",
+            "chapters",
+            "generated_at"
+          ],
+          "title": "Report",
+          "type": "object"
+        },
+        "Reversibility": {
+          "description": "事件可逆性。S0 产出 → S7 适用边界声明。",
+          "enum": [
+            "high",
+            "mid",
+            "low"
+          ],
+          "title": "Reversibility",
+          "type": "string"
+        },
+        "ShockPath": {
+          "description": "冲击转换路径。政策类走约束链时，ShockVector.transform_chain 须逐环留痕。",
+          "enum": [
+            "direct",
+            "constraint_chain"
+          ],
+          "title": "ShockPath",
+          "type": "string"
+        },
+        "ShockType": {
+          "description": "冲击类型。S1 产出，对应 shock_transform 的三条转换路径。",
+          "enum": [
+            "price",
+            "quantity",
+            "cost"
+          ],
+          "title": "ShockType",
+          "type": "string"
+        },
+        "ShockVector": {
+          "additionalProperties": false,
+          "description": "冲击向量：从定性跨到定量的唯一桥梁（缺陷②的解法）。\n\n幅度一律区间表述：单点估计时 low=high，禁止占位值——\n要么有证据，要么进 unquantifiable。",
+          "properties": {
+            "id": {
+              "description": "冲击号，SH 前缀递增（如 SH001）",
+              "pattern": "SH[0-9]+",
+              "title": "Id",
+              "type": "string"
+            },
+            "event_id": {
+              "description": "源事件 EV 前缀 id",
+              "pattern": "EV[0-9]+",
+              "title": "Event Id",
+              "type": "string"
+            },
+            "shock_type": {
+              "$ref": "#/$defs/ShockType",
+              "description": "price 价格 / quantity 数量 / cost 成本"
+            },
+            "target_segment": {
+              "description": "首先受冲击的环节 id（如 seg_polysilicon，对应 chains 拓扑）",
+              "minLength": 1,
+              "title": "Target Segment",
+              "type": "string"
+            },
+            "direction": {
+              "description": "+1 利好 / -1 利空（对目标环节）",
+              "title": "Direction",
+              "type": "integer"
+            },
+            "magnitude_low": {
+              "description": "幅度区间下限",
+              "title": "Magnitude Low",
+              "type": "number"
+            },
+            "magnitude_high": {
+              "description": "幅度区间上限（单点估计时 low=high，禁止占位值）",
+              "title": "Magnitude High",
+              "type": "number"
+            },
+            "magnitude_unit": {
+              "description": "单位（% / 元/kg / 万吨 …）",
+              "title": "Magnitude Unit",
+              "type": "string"
+            },
+            "caliber": {
+              "description": "口径声明（无口径概念填 not_applicable）",
+              "title": "Caliber",
+              "type": "string"
+            },
+            "confidence": {
+              "$ref": "#/$defs/Confidence",
+              "description": "与 event.certainty 挂钩的规则映射结果"
+            },
+            "transform_chain": {
+              "description": "转换链留痕：政策类为 约束→行为→数量/成本 各环节描述，逐环可查",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "title": "Transform Chain",
+              "type": "array"
+            },
+            "transform_path": {
+              "$ref": "#/$defs/ShockPath",
+              "description": "direct 直接路径 / constraint_chain 约束链路径"
+            },
+            "evidence_ids": {
+              "description": "幅度取值依据，E 前缀证据 id 列表；空列表是否合法由 L6 断言（S1 出口必查）",
+              "items": {
+                "type": "string"
+              },
+              "title": "Evidence Ids",
+              "type": "array"
+            },
+            "unquantifiable": {
+              "description": "无法量化的部分，如实声明",
+              "items": {
+                "$ref": "#/$defs/UnquantifiablePart"
+              },
+              "title": "Unquantifiable",
+              "type": "array"
+            }
+          },
+          "required": [
+            "id",
+            "event_id",
+            "shock_type",
+            "target_segment",
+            "direction",
+            "magnitude_low",
+            "magnitude_high",
+            "magnitude_unit",
+            "caliber",
+            "confidence",
+            "transform_chain",
+            "transform_path",
+            "evidence_ids"
+          ],
+          "title": "ShockVector",
+          "type": "object"
+        },
+        "UnquantifiablePart": {
+          "additionalProperties": false,
+          "description": "无法量化的部分：三字段说清\"是什么、为什么、怎么处理\"。\n\n\"无法量化就如实写 unquantifiable，禁止硬凑数字\"这条得分纪律的\n结构载体——S7 第八章与边界声明直接消费。",
+          "properties": {
+            "aspect": {
+              "description": "哪个方面无法量化（如：技术路线替代速度）",
+              "title": "Aspect",
+              "type": "string"
+            },
+            "reason": {
+              "description": "为什么（无数据 / 无先例 / 影响机制不清）",
+              "title": "Reason",
+              "type": "string"
+            },
+            "treatment": {
+              "description": "处理方式（降级定性 / 仅方向性提示 / 列入边界声明）",
+              "title": "Treatment",
+              "type": "string"
+            }
+          },
+          "required": [
+            "aspect",
+            "reason",
+            "treatment"
+          ],
+          "title": "UnquantifiablePart",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "归档包：一次运行的完整可渲染快照。\n\nrenderer 不该自己到处收数据；ReportBundle 让模块4 一次拿全。\nfailed_checks 如实记录 S6 未通过且超回退预算的校验项——\n\"该结论未通过校验\"写进报告比硬凑结论专业得多。",
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/Report",
+          "description": "报告本体"
+        },
+        "event_card": {
+          "$ref": "#/$defs/EventCard",
+          "description": "源事件卡"
+        },
+        "shock_vectors": {
+          "description": "全部冲击向量",
+          "items": {
+            "$ref": "#/$defs/ShockVector"
+          },
+          "title": "Shock Vectors",
+          "type": "array"
+        },
+        "evidences": {
+          "description": "全部引用证据（S7 图式组装）",
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidences",
+          "type": "array"
+        },
+        "conduction": {
+          "description": "传导矩阵容器集合",
+          "items": {
+            "$ref": "#/$defs/ConductionMatrix"
+          },
+          "title": "Conduction",
+          "type": "array"
+        },
+        "quant_results": {
+          "description": "全部测算结果",
+          "items": {
+            "$ref": "#/$defs/QuantResult"
+          },
+          "title": "Quant Results",
+          "type": "array"
+        },
+        "failed_checks": {
+          "description": "S6 未通过且超回退预算的校验项（如实声明，渲染进报告）",
+          "items": {
+            "type": "string"
+          },
+          "title": "Failed Checks",
+          "type": "array"
+        },
+        "trace_file": {
+          "description": "trace.jsonl 路径（复现入口）",
+          "title": "Trace File",
+          "type": "string"
+        }
+      },
+      "required": [
+        "report",
+        "event_card",
+        "shock_vectors",
+        "evidences",
+        "conduction",
+        "quant_results",
+        "trace_file"
+      ],
+      "title": "ReportBundle",
+      "type": "object"
+    }
+  }
+}
